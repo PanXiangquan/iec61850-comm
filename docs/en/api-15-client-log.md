@@ -600,9 +600,9 @@ Parameters and return values follow the prototype and the header comments. If th
 
 <a id="fn-iec_eth_92hdr"></a>
 <details>
-<summary><code>iec_eth_92hdr</code> — Read APPID and the reserved1 simulation bit from a 9-2 header. Fails if source MAC multicast, length, Reserved1, or Reserved2 is wrong.</summary>
+<summary><code>iec_eth_92hdr</code> — Read APPID and the reserved1 simulation bit from a 9-2 header. Fails if source MAC multicast or length is wrong. Unsigned frames keep the original Reserved1/Reserved2 rules; a 62351-6 extension is checked with CRC.</summary>
 
-Read APPID and the reserved1 simulation bit from a 9-2 header. Fails if source MAC multicast, length, Reserved1, or Reserved2 is wrong.
+Read APPID and the reserved1 simulation bit from a 9-2 header. Fails if source MAC multicast or length is wrong. Unsigned frames keep the original Reserved1/Reserved2 rules; a 62351-6 extension is checked with CRC.
 
 ```c
 int iec_eth_92hdr(const uint8_t *frame, size_t len, uint16_t etype, uint16_t *appid, int *sim);
@@ -962,7 +962,7 @@ uint32_t iec_model_server_timeout(const IecModel *model);
 <details>
 <summary><code>iec_model_auth</code> — Read Server Authentication bits, see IEC_AUTH_*.</summary>
 
-Read Server Authentication bits, see IEC_AUTH_*. If none is off, password/weak are absent, and only certificate or strong is on, the IED rejects the association.
+Read Server Authentication bits, see IEC_AUTH_*. If none is off, password/weak are absent, and only certificate or strong is on, plaintext association fails; TLS association requires a client certificate.
 
 ```c
 int iec_model_auth(const IecModel *model);

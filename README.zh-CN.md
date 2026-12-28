@@ -23,7 +23,7 @@
 |------|------|
 | [按任务选接口](#这么多接口怎么选) | 按项目角色看最少要调哪些函数 |
 | [类型：错误码、枚举、结构体](docs/types.md) | 调用前要对照的 `IEC_*`、`Iec*Info`、回调 |
-| [按名字速查](docs/api-index.md) | 574 个函数按名字找参数表 |
+| [按名字速查](docs/api-index.md) | 605 个函数按名字找参数表 |
 | [1. 库信息与时间](docs/api-01-library.md) | 该组函数的原型、参数和返回值 |
 | [2. 模型](docs/api-02-model.md) | 该组函数的原型、参数和返回值 |
 | [3. 数据节点](docs/api-03-node.md) | 该组函数的原型、参数和返回值 |
@@ -54,7 +54,7 @@
 
 业务程序各自 `#include "iec61850.h"`（或 C#/Go/Java 薄封装），自己不编 MMS。行业差别在 SCL 里有哪些 LN、开了哪些服务，不在 C 里再分「保护库」「光伏库」。
 
-公开接口 574 个，是整库手册。一个项目按角色只用其中一部分，开工先看 [按任务选接口](#这么多接口怎么选)。
+公开接口 605 个，是整库手册。一个项目按角色只用其中一部分，开工先看 [按任务选接口](#这么多接口怎么选)。
 
 **唯一协议实现在 C。** 公开头文件：[`include/iec61850/iec61850.h`](include/iec61850/iec61850.h)。C++ / C# / Go / Java 只加载同一份动态库。`iec_comm_profiles()` 列出本库实现的 8-1 通讯样式。
 
@@ -65,8 +65,10 @@
 | MMS / TCP / IPv4（RFC 1006 TPKT+COTP） | 有。`host`/`bind_ip` 写 `127.0.0.1` 或 `0.0.0.0` |
 | MMS / TCP / IPv6 | 有。写 `::1`、`[::1]` 或 `::`（任意地址，尽量双栈） |
 | MMS / TLS（IEC 62351-3） | 可选。`iec_client_connect_tls` |
+| MMS / ACSE 证书（IEC 62351-4） | 可选。`iec_server_set_acse_cert` / `iec_client_set_acse_cert` |
 | 站内 GOOSE 以太网 `0x88B8` | 有。MAC/VLAN/APPID 来自 SCL |
 | 采样值以太网 `0x88BA` | 有 |
+| GOOSE/SV 签名（IEC 62351-6） | 可选。`iec_goose_set_sec` / `iec_sv_set_sec` |
 | R-GOOSE / R-SMV、8-2、104、SNTP、CLNP/X.25 | 不做 |
 
 ---
@@ -85,11 +87,16 @@
 
 | 目录 | 内容 |
 |------|------|
-| `src/comm`、`include/iec61850/comm` | 缓冲、诊断、端口、版本、以太网、模型、SCL、FC/ASN |
-| `src/mms`、`include/iec61850/mms` | MMS / OSI、客户端、服务端、TLS |
-| `src/goose`、`include/iec61850/goose` | GOOSE |
-| `src/sv`、`include/iec61850/sv` | 采样值 |
-| `src/acsi`、`include/iec61850/acsi` | 控制、报告、日志、服务跟踪 |
+| `src/comm/common` | 缓冲、诊断、端口、版本、以太网 |
+| `src/comm/model`、`include/iec61850/comm` | 模型、SCL、数据、目录、FC/ASN |
+| `src/mms/server` | MMS 服务端与确认请求处理 |
+| `src/mms/client` | MMS 客户端与请求编码 |
+| `src/mms/common`、`include/iec61850/mms` | OSI、TLS 与 MMS 公共定义 |
+| `src/goose/publisher`、`src/goose/subscriber`、`src/goose/common`、`include/iec61850/goose` | GOOSE 发布、订阅与公共编解码 |
+| `src/sv/publisher`、`src/sv/subscriber`、`src/sv/common`、`include/iec61850/sv` | 采样值发布、订阅与公共打包 |
+| `src/acsi/server`、`include/iec61850/acsi` | 控制、报告、日志、服务跟踪 |
+
+超过约 1000 行的源文件按小功能切成同目录片段，文件名用 `xxx_功能名`，例如 `dir_names.c`、`control_operate.c`。由原文件 `#include` 进来，仍是同一个编译单元。`IecNode`、`IecCtl`、`IecModel`、`IecClient` 分别放在 `model_node.h`、`model_ctl.h`、`model_core.h`、`client_priv.h`，字段顺序与布局不变。
 
 可用环境变量 **`IEC61850_LIB`** 指向动态库的绝对路径。
 
@@ -134,7 +141,7 @@ cmake --build build-arm --target iec61850
 
 ## 调用约定
 
-不知道该调哪个函数时，先看 [按任务选接口](#这么多接口怎么选)。那里按项目角色写了最少调用集；574 个接口不必全用。定下函数名后，再按名字在 [按名字速查](docs/api-index.md#fn-index) 里点进去看参数。
+不知道该调哪个函数时，先看 [按任务选接口](#这么多接口怎么选)。那里按项目角色写了最少调用集；605 个接口不必全用。定下函数名后，再按名字在 [按名字速查](docs/api-index.md#fn-index) 里点进去看参数。
 
 所有语言最终都走这些规则：
 
@@ -195,11 +202,11 @@ int main(void) {
 
 ## 各语言如何调用
 
-公开函数全在 C：[`include/iec61850/iec61850.h`](include/iec61850/iec61850.h) 每一个 `IEC_API`（参数表见 [公开接口](docs/api-index.md#公开接口574-个)）。C++ / C# / Go / Java **只加载同一份动态库**，不重写 MMS。薄封装没包到的符号：按该语言文档里「加符号」的办法声明同一个 `iec_*`，**不要自己实现协议**。
+公开函数全在 C：[`include/iec61850/iec61850.h`](include/iec61850/iec61850.h) 每一个 `IEC_API`（参数表见 [公开接口](docs/api-index.md#公开接口605-个)）。C++ / C# / Go / Java **只加载同一份动态库**，不重写 MMS。薄封装没包到的符号：按该语言文档里「加符号」的办法声明同一个 `iec_*`，**不要自己实现协议**。
 
 <h3 id="这么多接口怎么选">按任务选接口</h3>
 
-公开接口有 **574** 个，是整库手册。一个项目只扮演其中一两种角色，开工时只用其中一小部分。定下要调的函数后，再用 [按名字速查](docs/api-index.md#fn-index) 和各分组详情看参数。
+公开接口有 **605** 个，是整库手册。一个项目只扮演其中一两种角色，开工时只用其中一小部分。定下要调的函数后，再用 [按名字速查](docs/api-index.md#fn-index) 和各分组详情看参数。
 
 模型查找用点号 `DEMOLD0/GGIO1.Ind1.stVal`；主站 MMS 用美元号 `GGIO1$ST$Ind1$stVal`。失败一律看返回值，`iec_strerror` 译成中文短句。
 
@@ -284,7 +291,7 @@ iec_client_destroy(c);
 | 定值组 | [`iec_sg_select_edit`](docs/api-04-control-sg.md#fn-iec_sg_select_edit) → 按种类 `iec_sg_set_*` → [`iec_sg_confirm`](docs/api-04-control-sg.md#fn-iec_sg_confirm) → [`iec_sg_select_active`](docs/api-04-control-sg.md#fn-iec_sg_select_active) | [`iec_client_sg_select_edit`](docs/api-14-client-cb.md#fn-iec_client_sg_select_edit) → [`iec_client_sg_confirm`](docs/api-14-client-cb.md#fn-iec_client_sg_confirm) → [`iec_client_sg_select_active`](docs/api-14-client-cb.md#fn-iec_client_sg_select_active) |
 | 文件 | [`iec_file_add`](docs/api-07-log-file.md#fn-iec_file_add) 把文件放进模型 | [`iec_client_file_dir`](docs/api-13-client-file.md#fn-iec_client_file_dir)、[`iec_client_file_open`](docs/api-13-client-file.md#fn-iec_client_file_open) / `read` / `close`，或一次 [`iec_client_file_get`](docs/api-15-client-log.md#fn-iec_client_file_get) |
 | 日志 | [`iec_log_write`](docs/api-07-log-file.md#fn-iec_log_write)、[`iec_lcb_enable`](docs/api-07-log-file.md#fn-iec_lcb_enable) | [`iec_client_log_read`](docs/api-15-client-log.md#fn-iec_client_log_read) |
-| 口令 / TLS | [`iec_server_set_password`](docs/api-08-server.md#fn-iec_server_set_password)、[`iec_server_set_tls`](docs/api-08-server.md#fn-iec_server_set_tls) | [`iec_client_set_password`](docs/api-09-client-connect.md#fn-iec_client_set_password)、[`iec_client_connect_tls`](docs/api-09-client-connect.md#fn-iec_client_connect_tls) |
+| 口令 / TLS | [`iec_server_set_password`](docs/api-08-server.md#fn-iec_server_set_password)、[`iec_server_set_tls`](docs/api-08-server.md#fn-iec_server_set_tls)、[`iec_server_set_tls_ca`](docs/api-08-server.md#fn-iec_server_set_tls_ca) | [`iec_client_set_password`](docs/api-09-client-connect.md#fn-iec_client_set_password)、[`iec_client_set_tls`](docs/api-09-client-connect.md#fn-iec_client_set_tls)、[`iec_client_connect_tls`](docs/api-09-client-connect.md#fn-iec_client_connect_tls) |
 | 诊断落盘 | [`iec_set_log_hook`](docs/api-15-client-log.md#fn-iec_set_log_hook) | 同左 |
 
 遥控失败时，主站用 [`iec_client_control_note`](docs/api-10-client-rw.md#fn-iec_client_control_note) 取 LastApplError。普通读写失败看返回值和 [`iec_client_last_error`](docs/api-09-client-connect.md#fn-iec_client_last_error) 即可。
@@ -355,5 +362,5 @@ C 最短路径：`iec_model_create` → `iec_model_load_file` → `iec_model_fin
 - 与第三方栈的互操作证书、IEC 61850-10 实验室程序。`ctest` 只覆盖本库对本库、对照 7-2/8-1 语义。
 - 双网切换策略、虚端子 CRC（不是 8-1 报文字段）。
 - IEC 61850-8-2、IEC 60870-5-104、R-GOOSE/R-SMV、SNTP、网卡抓包、SQLite、HTTP/JSON、从 SCD 生成 C：换传输或演示胶水，不进本库。
-- IEC 62351-3 的 MMS TLS 已作为可选项接入（Windows Schannel / 可选 OpenSSL），不捆绑 mbedtls。站内 GOOSE/SV 组播仍不走 TLS。
+- IEC 62351-3 的 MMS TLS 已作为可选项接入（Windows Schannel / 可选 OpenSSL），不捆绑 mbedtls。站内 GOOSE/SV 组播仍不走 TLS。IEC 62351-4 ACSE 证书和 IEC 62351-6 GOOSE/SV 签名是可选项，由调用方配置证书和密钥。
 - 保护、逆变器、调速器、画面：各厂家业务，调用本库，不进本库。

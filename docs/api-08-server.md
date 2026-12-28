@@ -142,6 +142,25 @@ int iec_server_set_tls(IecServer *server, const char *cert_file, const char *key
 
 </details>
 
+<a id="fn-iec_server_set_tls_ca"></a>
+<details>
+<summary><code>iec_server_set_tls_ca</code> — 双向 TLS：握手时要客户端证书</summary>
+
+双向 TLS：握手时要客户端证书。须先 `iec_server_set_tls`。`ca_file` 可空，空则走系统信任库；本进程自签且环回时仍放行。SCL 关掉 none 且只开证书或强认证时，即使没调本函数也会要客户端证书。路径最长 `IEC_PATH_MAX-1`；装不下返回 `IEC_ERR_ARG`，不截断。
+
+```c
+int iec_server_set_tls_ca(IecServer *server, const char *ca_file);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `server` | 入 | `IecServer *` | 服务端句柄，由 iec_server_create 得到。 |
+| `ca_file` | 入 | `const char *` | PEM 信任锚，可空。 |
+
+**返回：** IEC_OK(0) 成功；路径超长 `IEC_ERR_ARG`；未编译 TLS 时 `IEC_ERR_STATE`。
+
+</details>
+
 <a id="fn-iec_server_set_password"></a>
 <details>
 <summary><code>iec_server_set_password</code> — 设置服务端 ACSE 口令；空串表示不要求认证</summary>
@@ -158,6 +177,27 @@ int iec_server_set_password(IecServer *server, const char *password);
 | `password` | 入 | `const char *` | 口令；空或 NULL 表示不要求。 |
 
 **返回：** IEC_OK(0) 成功；超长 `IEC_ERR_ARG`。
+
+</details>
+
+<a id="fn-iec_server_set_acse_cert"></a>
+<details>
+<summary><code>iec_server_set_acse_cert</code> — IEC 62351-4：服务端 ACSE 证书</summary>
+
+IEC 62351-4：服务端 ACSE 证书。`cert_file`/`key_file` 为 PEM。路径不存在时实验室自签。打开后 AARQ 必须带对端证书，AARE 回本端证书。`ca_file` 可空。未调用本函数时，仍走原来的口令路径。
+
+```c
+int iec_server_set_acse_cert(IecServer *server, const char *cert_file, const char *key_file, const char *ca_file);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `server` | 入 | `IecServer *` | 服务端句柄。 |
+| `cert_file` | 入 | `const char *` | 本端证书 PEM 路径。 |
+| `key_file` | 入 | `const char *` | 本端私钥 PEM 路径。 |
+| `ca_file` | 入 | `const char *` | 信任锚，可空。 |
+
+**返回：** IEC_OK(0) 成功；空指针或路径超长 `IEC_ERR_ARG`；证书装不上 `IEC_ERR_IO`。
 
 </details>
 

@@ -265,6 +265,16 @@ Matches IEC 61850-7-3 / 8-1. bit0 is the first bit on the wire. Maintenance sets
 | `IEC_RPT_CONFREV` | 0x0100 | Configuration revision |
 | `IEC_RPT_SEGMENT` | 0x0200 | Segmentation; members are split only when the limit is exceeded |
 
+#### GOOSE/SV 62351-6 algorithms `IEC_SEC_*`
+
+`alg` for `iec_goose_set_sec` / `iec_sv_set_sec`. `alg` 0 turns it off.
+
+| Macro | Value | Meaning |
+|----|----|------|
+| `IEC_SEC_HMAC_SHA256_128` | 1 | HMAC-SHA256 truncated to 16 bytes; 32-byte key. |
+| `IEC_SEC_HMAC_SHA256` | 2 | Full 32-byte HMAC-SHA256; 32-byte key. |
+| `IEC_SEC_AES_GMAC_128` | 3 | AES-GMAC-128; 16-byte key. |
+
 ---
 
 ### Opaque handles

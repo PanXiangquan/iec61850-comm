@@ -141,6 +141,25 @@ int iec_server_set_tls(IecServer *server, const char *cert_file, const char *key
 
 </details>
 
+<a id="fn-iec_server_set_tls_ca"></a>
+<details>
+<summary><code>iec_server_set_tls_ca</code> — Mutual TLS: require a client certificate during the handshake</summary>
+
+Mutual TLS: require a client certificate during the handshake. Call `iec_server_set_tls` first. `ca_file` may be empty; empty uses the system trust store. A process-local self-signed certificate on loopback is still accepted. If SCL turns off none and only certificate or strong authentication is on, the server still requires a client certificate even if this function is not called. Paths are at most `IEC_PATH_MAX-1`; too long returns `IEC_ERR_ARG` and is not truncated.
+
+```c
+int iec_server_set_tls_ca(IecServer *server, const char *ca_file);
+```
+
+| Parameter | Direction | Type | Description |
+|------|------|------|------|
+| `server` | in | `IecServer *` | Server handle from iec_server_create. |
+| `ca_file` | in | `const char *` | PEM trust anchor; may be empty. |
+
+**Return:** IEC_OK(0) on success; path too long `IEC_ERR_ARG`; TLS not compiled `IEC_ERR_STATE`.
+
+</details>
+
 <a id="fn-iec_server_set_password"></a>
 <details>
 <summary><code>iec_server_set_password</code> — Set the server ACSE password; empty string means no authentication</summary>
@@ -157,6 +176,27 @@ int iec_server_set_password(IecServer *server, const char *password);
 | `password` | in | `const char *` | Password; empty or NULL means not required. |
 
 **Return:** IEC_OK(0) on success; too long `IEC_ERR_ARG`.
+
+</details>
+
+<a id="fn-iec_server_set_acse_cert"></a>
+<details>
+<summary><code>iec_server_set_acse_cert</code> — IEC 62351-4: server ACSE certificate</summary>
+
+IEC 62351-4: server ACSE certificate. `cert_file`/`key_file` are PEM. If the path does not exist, a laboratory certificate is self-signed. After this is set, AARQ must carry the peer certificate, and AARE returns this side's certificate. `ca_file` may be empty. If this function is not called, the previous password path is kept.
+
+```c
+int iec_server_set_acse_cert(IecServer *server, const char *cert_file, const char *key_file, const char *ca_file);
+```
+
+| Parameter | Direction | Type | Description |
+|------|------|------|------|
+| `server` | in | `IecServer *` | Server handle. |
+| `cert_file` | in | `const char *` | Local certificate PEM path. |
+| `key_file` | in | `const char *` | Local private-key PEM path. |
+| `ca_file` | in | `const char *` | Trust anchor; may be empty. |
+
+**Return:** IEC_OK(0) on success; null pointer or path too long `IEC_ERR_ARG`; certificate load failure `IEC_ERR_IO`.
 
 </details>
 

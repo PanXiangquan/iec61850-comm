@@ -18,25 +18,25 @@
 
 enum {
   IEC_EDITION_UNKNOWN = 0, /* 兼容档：按已实现最高版本尝试可选字段 */
-  IEC_EDITION_1 = 1,       /* Ed1 */
-  IEC_EDITION_2 = 2,       /* Ed2 */
-  IEC_EDITION_2_1 = 21,    /* Ed2.1 */
+  IEC_EDITION_1 = 1,       /* 第 1 版。 */
+  IEC_EDITION_2 = 2,       /* 第 2 版。 */
+  IEC_EDITION_2_1 = 21,    /* 第 2.1 版。 */
   IEC_EDITION_2_2 = 22     /* Ed2.2，本库通讯最新档 */
 };
 
 /* 调用方可填的最新短名对应值。有 SCL 仍以 SCL 为准。 */
-#define IEC_EDITION_LATEST IEC_EDITION_2_2
+#define IEC_EDITION_LATEST IEC_EDITION_2_2  /* 本库通讯最新档，对应 Ed2.2。 */
 
 /* 按版本才有的通讯能力。用 iec_edition_has(edition, IEC_FEAT_*) 查询。 */
 enum {
-  IEC_FEAT_RCB_RESV = 1,       /* Ed1 URCB.Resv */
+  IEC_FEAT_RCB_RESV = 1,       /* 第 1 版 URCB.Resv。 */
   IEC_FEAT_RCB_RESVTMS = 2,    /* Ed2 BRCB.ResvTms，正数为动态预留秒 */
   IEC_FEAT_RCB_RESVTMS_EXCL = 3, /* Ed2 ResvTms=-1 组态独占 */
-  IEC_FEAT_RCB_OWNER = 4,      /* Ed2 Owner */
-  IEC_FEAT_SGCB_RESVTMS = 5,   /* Ed2.1 SGCB.ResvTms */
+  IEC_FEAT_RCB_OWNER = 4,      /* 第 2 版 Owner。 */
+  IEC_FEAT_SGCB_RESVTMS = 5,   /* 第 2.1 版 SGCB.ResvTms。 */
   IEC_FEAT_SERVICE_TRK = 6,    /* Ed2 FC=SR 服务跟踪 */
-  IEC_FEAT_GOCB_NDSCOM = 7,    /* Ed2 GoCB.NdsCom */
-  IEC_FEAT_GOCB_REF = 8,       /* Ed2 GoCBRef */
+  IEC_FEAT_GOCB_NDSCOM = 7,    /* 第 2 版 GoCB.NdsCom。 */
+  IEC_FEAT_GOCB_REF = 8,       /* 第 2 版 GoCBRef。 */
   IEC_FEAT_SIM = 9,            /* Ed2 GOOSE/SV 仿真位与 Sim */
   IEC_FEAT_SUBMON = 10,        /* Ed2 订阅监视：SCL 中 GoCBRef/SvCBRef 的 St/SimSt */
   IEC_FEAT_RPT_CONFREV = 11,   /* Ed2 报告 OptFlds.confRev */
@@ -44,9 +44,9 @@ enum {
   IEC_FEAT_TEST_MODE = 13,     /* Ed2 LD Beh/Mod：试验/闭锁挡住控制 */
   IEC_FEAT_GOOSE_FIXED = 14,   /* Ed2.1 GOOSE INTEGER 定长 4 字节（8-1 AMD1） */
   IEC_FEAT_SV_FIXED = 15,      /* Ed2.1 SV INTEGER 定长（smpCnt 2、confRev 4、smpSynch 1） */
-  IEC_FEAT_SV_SMPMOD = 16,     /* Ed2 SvCB.SmpMod / ASDU smpMod */
-  IEC_FEAT_SV_GMID = 17,       /* Ed2.1 ASDU gmIdentity */
-  IEC_FEAT_SVCB_REF = 18       /* Ed2 SvCBRef */
+  IEC_FEAT_SV_SMPMOD = 16,     /* 第 2 版采样模式 SmpMod。 */
+  IEC_FEAT_SV_GMID = 17,       /* 第 2.1 版 gmIdentity。 */
+  IEC_FEAT_SVCB_REF = 18       /* 第 2 版 SvCBRef。 */
 };
 
 /* LLN0.Beh.stVal（7-4）。未装模型或缺省当 on。 */
@@ -66,7 +66,7 @@ enum {
 };
 
 #ifndef IEC_API
-#define IEC_API
+#define IEC_API  /* 导出或导入符号。静态链接时为空。 */
 #endif
 
 #ifdef __cplusplus

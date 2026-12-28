@@ -1913,6 +1913,16 @@ static extern int iec_goose_set_datset(IntPtr model, int index, string datset);
 Native.iec_goose_set_datset(model.Handle, i, datset);
 ```
 
+#### `iec_goose_set_sec`
+
+Purpose: Set the GOOSE 62351-6 key; alg 0 turns it off
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_goose_set_sec(IntPtr model, int alg, byte[] key, UIntPtr key_n, uint key_id);
+iec_goose_set_sec(model.Handle, alg, key, key_n, key_id);
+```
+
 #### `iec_goose_decode`
 
 Purpose: Decode a GOOSE Ethernet frame: application id, state number, retransmission number, first Boolean member
@@ -2101,6 +2111,16 @@ Purpose: Publish the current sample queue of this SvCB as one Ethernet frame. Re
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
 static extern int iec_sv_publish(IntPtr model, int index);
 iec_sv_publish(model.Handle, index);
+```
+
+#### `iec_sv_set_sec`
+
+Purpose: Set the sampled-value 62351-6 key; same parameters as iec_goose_set_sec
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_sv_set_sec(IntPtr model, int alg, byte[] key, UIntPtr key_n, uint key_id);
+iec_sv_set_sec(model.Handle, alg, key, key_n, key_id);
 ```
 
 #### `iec_sv_enable`
@@ -2769,6 +2789,16 @@ static extern int iec_server_set_tls(IntPtr server, string cert_file, string key
 iec_server_set_tls(s, cert_file, key_file);
 ```
 
+#### `iec_server_set_tls_ca`
+
+Purpose: Mutual TLS: require a client certificate during the handshake
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+static extern int iec_server_set_tls_ca(IntPtr server, string ca_file);
+iec_server_set_tls_ca(s, ca_file);
+```
+
 #### `iec_server_set_password`
 
 Purpose: Set the server ACSE password; empty string means no authentication. At most 255; too long fails without truncating
@@ -2778,6 +2808,16 @@ Purpose: Set the server ACSE password; empty string means no authentication. At 
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
 static extern int iec_server_set_password(IntPtr server, string password);
 iec_server_set_password(s, password);
+```
+
+#### `iec_server_set_acse_cert`
+
+Purpose: IEC 62351-4: server ACSE certificate
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+static extern int iec_server_set_acse_cert(IntPtr server, string cert_file, string key_file, string ca_file);
+iec_server_set_acse_cert(s, cert_file, key_file, ca_file);
 ```
 
 #### `iec_server_set_osi`
@@ -2862,6 +2902,16 @@ static extern int iec_client_set_password(IntPtr client, string password);
 iec_client_set_password(c, password);
 ```
 
+#### `iec_client_set_acse_cert`
+
+Purpose: IEC 62351-4: client ACSE certificate
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+static extern int iec_client_set_acse_cert(IntPtr client, string cert_file, string key_file, string ca_file);
+iec_client_set_acse_cert(c, cert_file, key_file, ca_file);
+```
+
 #### `iec_client_set_osi`
 
 Purpose: Set transport/session/presentation selectors and the object title
@@ -2918,6 +2968,16 @@ Purpose: Perform the encrypted handshake, then complete association
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
 static extern int iec_client_connect_tls(IntPtr client, string host, ushort port, int timeout_ms, string ca_file);
 iec_client_connect_tls(c, "127.0.0.1", port, timeout_ms, ca_file);
+```
+
+#### `iec_client_set_tls`
+
+Purpose: Set the client certificate sent later by connect_tls
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+static extern int iec_client_set_tls(IntPtr client, string cert_file, string key_file);
+iec_client_set_tls(c, cert_file, key_file);
 ```
 
 #### `iec_client_max_pdu`

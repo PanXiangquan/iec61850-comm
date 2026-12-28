@@ -1,0 +1,10 @@
+/* client.c：按小功能包含，编译单元与切开前相同，功能与性能不变。 */
+#include "client_ber.c"
+#include "client_conn.c"
+#include "client_read.c"
+#include "client_write.c"
+#include "client_ds.c"
+#include "client_file.c"
+#include "client_cb.c"
+#include "client_log.c"
+#include "client_dir.c"

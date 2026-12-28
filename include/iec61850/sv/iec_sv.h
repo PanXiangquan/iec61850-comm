@@ -45,6 +45,7 @@
 #define IEC_SVOPT_DATSET 0x10u  /* datSet */
 #define IEC_SVOPT_SMPMOD 0x40u  /* smpMod */
 #define IEC_SVOPT_GMID 0x80u    /* gmIdentity */
+/* 采样值 ASDU 缺省可选字段。 */
 #define IEC_SVOPT_DEFAULT \
   (IEC_SVOPT_REFRTM | IEC_SVOPT_SMPSYN | IEC_SVOPT_SMPRATE | IEC_SVOPT_DATSET | IEC_SVOPT_SMPMOD)
 
@@ -52,11 +53,11 @@
 typedef struct IecSvAsdu {
   char svid[256];        /* svID */
   char datset[512];      /* 可选 datSet，没有则为空串 */
-  uint16_t smp_cnt;      /* smpCnt */
-  uint32_t conf_rev;     /* confRev */
+  uint16_t smp_cnt;      /* smpCnt：采样计数 smpCnt。 */
+  uint32_t conf_rev;     /* confRev：配置版本 ConfRev。 */
   uint8_t refr_tm[8];    /* 可选 refrTm */
   int has_refr;          /* 非 0 表示带了 refrTm */
-  uint8_t smp_synch;     /* smpSynch */
+  uint8_t smp_synch;     /* smpSynch：同步标识 SmpSynch：0 未同步，1 本地，2 全局。 */
   uint16_t smp_rate;     /* 可选 smpRate */
   int has_rate;          /* 非 0 表示带了 smpRate */
   uint16_t smp_mod;      /* 可选 smpMod */

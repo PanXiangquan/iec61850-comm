@@ -45,7 +45,7 @@ void iec_client_destroy(IecClient *client);
 <details>
 <summary><code>iec_client_connect</code> — Complete TCP, COTP, and MMS association</summary>
 
-Complete TCP, COTP, and MMS association. The confirm response must be 0xA1, and the service number must match this request. ConfirmedError must not leave a truncated remainder. If SCL turns off none and there is no password, and only certificate or strong authentication is required, association fails.
+Complete TCP, COTP, and MMS association. The confirm response must be 0xA1, and the service number must match this request. ConfirmedError must not leave a truncated remainder. If SCL turns off none and there is no password, and only certificate or strong authentication is required, plaintext association fails.
 
 ```c
 int iec_client_connect(IecClient *client, const char *host, uint16_t port, int timeout_ms);
@@ -81,6 +81,26 @@ int iec_client_connect_tls(IecClient *client, const char *host, uint16_t port, i
 | `ca_file` | in | `const char *` | PEM trust anchor; may be empty. |
 
 **Return:** IEC_OK(0) on success; negative on failure. See IEC_ERR_*.
+
+</details>
+
+<a id="fn-iec_client_set_tls"></a>
+<details>
+<summary><code>iec_client_set_tls</code> — Set the client certificate sent later by connect_tls</summary>
+
+Set the client certificate sent later by `iec_client_connect_tls`. On Windows, missing paths fall back to a self-signed certificate. Paths are at most `IEC_PATH_MAX-1`; too long returns `IEC_ERR_ARG` and is not truncated.
+
+```c
+int iec_client_set_tls(IecClient *client, const char *cert_file, const char *key_file);
+```
+
+| Parameter | Direction | Type | Description |
+|------|------|------|------|
+| `client` | in | `IecClient *` | Client handle from iec_client_create. |
+| `cert_file` | in | `const char *` | PEM certificate path. |
+| `key_file` | in | `const char *` | PEM private-key path. |
+
+**Return:** IEC_OK(0) on success; path too long `IEC_ERR_ARG`; TLS not compiled `IEC_ERR_STATE`.
 
 </details>
 
@@ -121,6 +141,27 @@ int iec_client_set_password(IecClient *client, const char *password);
 | `password` | in | `const char *` | Password; empty or NULL means no authentication. |
 
 **Return:** IEC_OK(0) on success; too long `IEC_ERR_ARG`.
+
+</details>
+
+<a id="fn-iec_client_set_acse_cert"></a>
+<details>
+<summary><code>iec_client_set_acse_cert</code> — IEC 62351-4: client ACSE certificate</summary>
+
+IEC 62351-4: client ACSE certificate. Later association requests carry the certificate, and the server certificate in AARE is verified. `cert_file`/`key_file` are PEM; if the path does not exist, a laboratory certificate is self-signed. `ca_file` may be empty.
+
+```c
+int iec_client_set_acse_cert(IecClient *client, const char *cert_file, const char *key_file, const char *ca_file);
+```
+
+| Parameter | Direction | Type | Description |
+|------|------|------|------|
+| `client` | in | `IecClient *` | Client handle. |
+| `cert_file` | in | `const char *` | Local certificate PEM path. |
+| `key_file` | in | `const char *` | Local private-key PEM path. |
+| `ca_file` | in | `const char *` | Trust anchor; may be empty. |
+
+**Return:** IEC_OK(0) on success; null pointer or path too long `IEC_ERR_ARG`; certificate load failure `IEC_ERR_IO`.
 
 </details>
 

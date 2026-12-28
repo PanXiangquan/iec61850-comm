@@ -7,7 +7,7 @@
 | Document | Contents |
 |----------|----------|
 | [Types](types.md) | Error codes, enums, structs, callbacks |
-| [API index by name](api-index.md) | 574 functions |
+| [API index by name](api-index.md) | 605 functions |
 | [1. Library info and time](api-01-library.md) | Details for this API group |
 | [2. Model](api-02-model.md) | Details for this API group |
 | [3. Data nodes](api-03-node.md) | Details for this API group |

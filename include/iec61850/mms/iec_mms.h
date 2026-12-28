@@ -164,11 +164,11 @@ enum {
 /* MMS Data：八位组。报告 Owner、EntryID 用这个。 */
 #define IEC_MMS_DATA_VIS 0x8A
 /* MMS Data：可见字符串。 */
-#define IEC_MMS_DATA_UTF8 0x90
+#define IEC_MMS_DATA_UTF8 0x90  /* MMS Data：UTF8 字符串。 */
 /* MMS Data：MMSString（UTF-8）。8-1 把 Unicode255 编成这个，不是 VisibleString。 */
 #define IEC_MMS_DATA_UTC 0x91
 /* MMS Data：UTC 时间，固定 8 字节。 */
-#define IEC_MMS_DATA_BTIME 0x8C
+#define IEC_MMS_DATA_BTIME 0x8C  /* MMS Data：BinaryTime。 */
 /* MMS Data：BinaryTime（TimeOfDay）。8-1 把 EntryTime 编成这个；与 Conclude 响应标签同值、不同上下文。 */
 
 #endif

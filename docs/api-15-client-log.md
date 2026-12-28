@@ -601,9 +601,9 @@ const char *iec_edition_ns(int edition);
 
 <a id="fn-iec_eth_92hdr"></a>
 <details>
-<summary><code>iec_eth_92hdr</code> — 读 9-2 头的 APPID 和 reserved1 仿真位。源 MAC 组播、长度、Reserved1、Reserved2 不对则失败。</summary>
+<summary><code>iec_eth_92hdr</code> — 读 9-2 头的 APPID 和 reserved1 仿真位。源 MAC 组播、长度不对则失败。无签名时 Reserved1/Reserved2 按原规则；带 62351-6 扩展时核 CRC。</summary>
 
-读 9-2 头的 APPID 和 reserved1 仿真位。源 MAC 组播、长度、Reserved1、Reserved2 不对则失败。
+读 9-2 头的 APPID 和 reserved1 仿真位。源 MAC 组播、长度不对则失败。无签名时 Reserved1/Reserved2 按原规则；带 62351-6 扩展时核 CRC。
 
 ```c
 int iec_eth_92hdr(const uint8_t *frame, size_t len, uint16_t etype, uint16_t *appid, int *sim);
@@ -963,7 +963,7 @@ uint32_t iec_model_server_timeout(const IecModel *model);
 <details>
 <summary><code>iec_model_auth</code> — 读 Server Authentication 位，见 IEC_AUTH_*。</summary>
 
-读 Server Authentication 位，见 IEC_AUTH_*。关掉 none 且没有 password/weak、只开 certificate 或 strong 时，装置拒绝关联。
+读 Server Authentication 位，见 IEC_AUTH_*。关掉 none 且没有 password/weak、只开 certificate 或 strong 时，明文关联失败；TLS 关联须带客户端证书。
 
 ```c
 int iec_model_auth(const IecModel *model);

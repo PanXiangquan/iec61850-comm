@@ -1,10 +1,10 @@
-# 公开接口速查（574 个）
+# 公开接口速查（605 个）
 
 [语言 / Language](../README.md) · **中文** | [English](en/api-index.md)
 
 [总览](../README.zh-CN.md) · [按任务选接口](../README.zh-CN.md#这么多接口怎么选) · [按名字速查](api-index.md) · [类型](types.md)
 
-## 公开接口（574 个）
+## 公开接口（605 个）
 
 以 `iec61850.h` 里 `IEC_API` 函数为准。回调类型另计 3 个：`IecCtlFn`、`IecFrameFn`、`IecDataFn`。
 
@@ -275,7 +275,7 @@
 | [`iec_report_set_segment_max`](api-05-report.md#fn-iec_report_set_segment_max) | 设置一条分段报告的内容上限字节数，0 用缺省 900 | [装置侧报告](api-05-report.md#api-5) |
 | [`iec_report_gi`](api-05-report.md#fn-iec_report_gi) | 对该报告实例发总召唤 | [装置侧报告](api-05-report.md#api-5) |
 | [`iec_report_buffered_count`](api-05-report.md#fn-iec_report_buffered_count) | 该实例缓冲里尚未取出的报告条数 | [装置侧报告](api-05-report.md#api-5) |
-| [`iec_report_buf_cap`](api-05-report.md#fn-iec_report_buf_cap) | 该实例缓冲槽数。BRCB 为 256，URCB 为 1 | [装置侧报告](api-05-report.md#api-5) |
+| [`iec_report_buf_cap`](api-05-report.md#fn-iec_report_buf_cap) | 该实例缓冲槽数。BRCB 为 1024，URCB 为 1 | [装置侧报告](api-05-report.md#api-5) |
 | [`iec_report_tick`](api-05-report.md#fn-iec_report_tick) | 关掉报告缓冲等待窗口，并按完整性周期发出全数据报告 | [装置侧报告](api-05-report.md#api-5) |
 | [`iec_report_encode`](api-05-report.md#fn-iec_report_encode) | 取出一条报告编码到调用方缓冲区 | [装置侧报告](api-05-report.md#api-5) |
 | [`iec_report_encode_mms`](api-05-report.md#fn-iec_report_encode_mms) | 取出一条报告并套进 MMS 信息报告（变量表名 RPT） | [装置侧报告](api-05-report.md#api-5) |
@@ -305,6 +305,7 @@
 | [`iec_goose_set_max_ms`](api-06-goose-sv.md#fn-iec_goose_set_max_ms) | 装置侧写 GOOSE 心跳间隔，不能是 0，也不能小于 MinTime；正在发布时失败。TAL 写成 MaxTime 的两倍。 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_id`](api-06-goose-sv.md#fn-iec_goose_set_id) | 装置侧写 GoID；正在发布时失败 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_datset`](api-06-goose-sv.md#fn-iec_goose_set_datset) | 装置侧改 GOOSE 数据集；正在发布时失败 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
+| [`iec_goose_set_sec`](api-06-goose-sv.md#fn-iec_goose_set_sec) | 设置 GOOSE 62351-6 密钥；alg 为 0 关闭 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_goose_live`](api-06-goose-sv.md#fn-iec_goose_live) | 问这一路最近收到的 GOOSE 是否仍在存活时间内 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_goose_phyaddr`](api-06-goose-sv.md#fn-iec_goose_phyaddr) | 读 GoCB.DstAddress（PHYCOMADDR） | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_phyaddr`](api-06-goose-sv.md#fn-iec_goose_set_phyaddr) | 写 GoCB.DstAddress。目的 MAC 必须是组播；APPID 只能 0000–3FFF；正在发布时失败。 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
@@ -322,6 +323,7 @@
 | [`iec_sv_92le_pack`](api-06-goose-sv.md#fn-iec_sv_92le_pack) | 把电流电压和品质打成 9-2LE 采样块 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_92le_get`](api-06-goose-sv.md#fn-iec_sv_92le_get) | 从 9-2LE 采样块取出第 ch 通道的幅值和品质 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_publish`](api-06-goose-sv.md#fn-iec_sv_publish) | 发布该 SvCB 当前采样队列为一帧以太网 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
+| [`iec_sv_set_sec`](api-06-goose-sv.md#fn-iec_sv_set_sec) | 设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_enable`](api-06-goose-sv.md#fn-iec_sv_enable) | 装置侧打开或关闭某一路采样值发布 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_enabled`](api-06-goose-sv.md#fn-iec_sv_enabled) | 第 index 个 SvCB 是否正在发布 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_ied_names`](api-06-goose-sv.md#fn-iec_sv_ied_names) | 读该 SvCB 的 IEDName，每行一个订阅 IED。 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
@@ -346,6 +348,7 @@
 | [`iec_sv_set_gmid`](api-06-goose-sv.md#fn-iec_sv_set_gmid) | Ed2.1 起写入 ASDU 的 gmIdentity；空指针去掉该字段 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_gmid`](api-06-goose-sv.md#fn-iec_sv_gmid) | 读出当前 SvCB 的 gmIdentity | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_decode`](api-06-goose-sv.md#fn-iec_sv_decode) | 解开采样值以太网帧：采样标识、采样计数、采样内容 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
+| [`iec_sv_apply`](api-15-client-log.md#fn-iec_sv_apply) | 按 svID/APPID/confRev 把采样值写入匹配的 SvCB 数据集 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_lcb_count`](api-07-log-file.md#fn-iec_lcb_count) | 模型里日志控制块个数 | [进程内日志与文件](api-07-log-file.md#api-7) |
 | [`iec_lcb_id`](api-07-log-file.md#fn-iec_lcb_id) | 第 index 个 LCB 的 LogRef（SCL logName） | [进程内日志与文件](api-07-log-file.md#api-7) |
 | [`iec_lcb_item`](api-07-log-file.md#fn-iec_lcb_item) | 第 index 个 LCB 的 MMS 名 LN$LG$name | [进程内日志与文件](api-07-log-file.md#api-7) |
@@ -384,7 +387,9 @@
 | [`iec_server_port`](api-08-server.md#fn-iec_server_port) | 读实际监听端口 | [运行时与服务端](api-08-server.md#api-8) |
 | [`iec_server_set_keepalive`](api-08-server.md#fn-iec_server_set_keepalive) | 设置服务端 TCP 保活；idle_s 为 0 关闭 | [运行时与服务端](api-08-server.md#api-8) |
 | [`iec_server_set_tls`](api-08-server.md#fn-iec_server_set_tls) | 服务端在报文传输前先做加密握手 | [运行时与服务端](api-08-server.md#api-8) |
+| [`iec_server_set_tls_ca`](api-08-server.md#fn-iec_server_set_tls_ca) | 双向 TLS：握手时要客户端证书 | [运行时与服务端](api-08-server.md#api-8) |
 | [`iec_server_set_password`](api-08-server.md#fn-iec_server_set_password) | 设置服务端 ACSE 口令；空串表示不要求认证 | [运行时与服务端](api-08-server.md#api-8) |
+| [`iec_server_set_acse_cert`](api-08-server.md#fn-iec_server_set_acse_cert) | IEC 62351-4：服务端 ACSE 证书 | [运行时与服务端](api-08-server.md#api-8) |
 | [`iec_server_poll`](api-08-server.md#fn-iec_server_poll) | 在调用线程处理一次套接字事件；timeout_ms 为 0 只扫一遍 | [运行时与服务端](api-08-server.md#api-8) |
 | [`iec_server_request_stop`](api-08-server.md#fn-iec_server_request_stop) | 请求停止 poll 循环 | [运行时与服务端](api-08-server.md#api-8) |
 | [`iec_server_running`](api-08-server.md#fn-iec_server_running) | 服务端是否仍在运行 | [运行时与服务端](api-08-server.md#api-8) |
@@ -392,8 +397,10 @@
 | [`iec_client_destroy`](api-09-client-connect.md#fn-iec_client_destroy) | 关闭连接并释放客户端 | [客户端·连接](api-09-client-connect.md#api-9) |
 | [`iec_client_connect`](api-09-client-connect.md#fn-iec_client_connect) | 完成 TCP、COTP 和 MMS 关联 | [客户端·连接](api-09-client-connect.md#api-9) |
 | [`iec_client_connect_tls`](api-09-client-connect.md#fn-iec_client_connect_tls) | 先做加密握手再完成关联 | [客户端·连接](api-09-client-connect.md#api-9) |
+| [`iec_client_set_tls`](api-09-client-connect.md#fn-iec_client_set_tls) | 设置客户端证书，随后 connect_tls 送给对端 | [客户端·连接](api-09-client-connect.md#api-9) |
 | [`iec_client_set_keepalive`](api-09-client-connect.md#fn-iec_client_set_keepalive) | 设置客户端 TCP 保活，与服务端同一套参数 | [客户端·连接](api-09-client-connect.md#api-9) |
 | [`iec_client_set_password`](api-09-client-connect.md#fn-iec_client_set_password) | 把认证口令写入关联请求 | [客户端·连接](api-09-client-connect.md#api-9) |
+| [`iec_client_set_acse_cert`](api-09-client-connect.md#fn-iec_client_set_acse_cert) | IEC 62351-4：客户端 ACSE 证书 | [客户端·连接](api-09-client-connect.md#api-9) |
 | [`iec_client_max_pdu`](api-09-client-connect.md#fn-iec_client_max_pdu) | 关联协商的 MMS PDU 上限 | [客户端·连接](api-09-client-connect.md#api-9) |
 | [`iec_client_outstanding`](api-09-client-connect.md#fn-iec_client_outstanding) | 关联协商的未完成确认请求上限 | [客户端·连接](api-09-client-connect.md#api-9) |
 | [`iec_client_read_n`](api-09-client-connect.md#fn-iec_client_read_n) | 一次读多个 MMS 变量，各成员 Data 依次排在 dst；任一条失败则整次失败 | [客户端·连接](api-09-client-connect.md#api-9) |
@@ -473,6 +480,7 @@
 | [`iec_client_file_attr`](api-13-client-file.md#fn-iec_client_file_attr) | 读远端文件长度和最近修改时间 | [客户端·文件](api-13-client-file.md#api-13) |
 | [`iec_client_file_obtain`](api-13-client-file.md#fn-iec_client_file_obtain) | 把源文件拉到服务端目标名（对端来取或进程内复制） | [客户端·文件](api-13-client-file.md#api-13) |
 | [`iec_client_file_add`](api-13-client-file.md#fn-iec_client_file_add) | 在客户端侧准备文件，供对端来拉 | [客户端·文件](api-13-client-file.md#api-13) |
+| [`iec_client_file_get`](api-15-client-log.md#fn-iec_client_file_get) | GetFile：连续打开、读取、关闭，把内容写入缓冲 | [客户端·文件](api-13-client-file.md#api-13) |
 | [`iec_client_get_rcb`](api-14-client-cb.md#fn-iec_client_get_rcb) | 读出缓冲或非缓冲报告控制块当前各属性；任一项失败则整次失败 | [客户端·控制块](api-14-client-cb.md#api-14) |
 | [`iec_client_get_gocb`](api-14-client-cb.md#fn-iec_client_get_gocb) | 读出 GOOSE 控制块当前各属性 | [客户端·控制块](api-14-client-cb.md#api-14) |
 | [`iec_client_get_svcb`](api-14-client-cb.md#fn-iec_client_get_svcb) | 读出组播或单播采样值控制块当前各属性 | [客户端·控制块](api-14-client-cb.md#api-14) |
@@ -548,7 +556,7 @@
 | [`iec_edition_from_scl`](api-15-client-log.md#fn-iec_edition_from_scl) | 由 SCL 根元素 version/revision/release 推断（Header 文档版本不要传这里）。 version/revision/releas | [库信息与时间](api-01-library.md#api-1) |
 | [`iec_edition_has`](api-15-client-log.md#fn-iec_edition_has) | 该版本是否具备 feat（IEC_FEAT_*）。compat(0) 视为具备已实现的全部能力。 | [库信息与时间](api-01-library.md#api-1) |
 | [`iec_edition_ns`](api-15-client-log.md#fn-iec_edition_ns) | SCL 命名空间标签，如 IEC 61850-6:2007B4。未知返回空串。不要释放。 | [库信息与时间](api-01-library.md#api-1) |
-| [`iec_eth_92hdr`](api-15-client-log.md#fn-iec_eth_92hdr) | 读 9-2 头的 APPID 和 reserved1 仿真位。源 MAC 组播、长度、Reserved1、Reserved2 不对则失败。 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
+| [`iec_eth_92hdr`](api-15-client-log.md#fn-iec_eth_92hdr) | 读 9-2 头的 APPID 和 reserved1 仿真位。源 MAC 组播、长度不对则失败。无签名时 Reserved1/Reserved2 按原规则；带 62351-6 扩展时核 CRC。 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_eth_apdu`](api-15-client-log.md#fn-iec_eth_apdu) | 组以太网帧：目的/源 MAC、可选 VLAN、EtherType、9-2 头（APPID、长度、reserved1 仿真位）。 装不下返回 0。frame 输出 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_eth_apdu_body`](api-15-client-log.md#fn-iec_eth_apdu_body) | 跳过以太网头和 8 字节 9-2 头，得到 APDU。etype 为 IEC_ETH_GOOSE 或 IEC_ETH_SV。长度和 reserved 不对则失败。 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_eth_apdu_qinq`](api-15-client-log.md#fn-iec_eth_apdu_qinq) | 同上，vlan_outer 非 0 时先打外层 802.1Q 再打内层（QinQ）。 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |

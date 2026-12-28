@@ -1,10 +1,10 @@
-# Public API index (574)
+# Public API index (605)
 
 [Language](../../README.md) · [中文](../api-index.md) | **English**
 
 [Overview](../../README.en.md) · [Pick APIs by task](../../README.en.md#pick-apis-by-task) · [API index](api-index.md) · [Types](types.md)
 
-## Public APIs (574)
+## Public APIs (605)
 
 Counted from `IEC_API` functions in `iec61850.h`. Three callback types are counted separately: `IecCtlFn`, `IecFrameFn`, `IecDataFn`.
 
@@ -275,7 +275,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_report_set_segment_max`](api-05-report.md#fn-iec_report_set_segment_max) | Set the content-size limit in bytes for one segmented report; 0 uses the default 900 | [IED reports](api-05-report.md#api-5) |
 | [`iec_report_gi`](api-05-report.md#fn-iec_report_gi) | Issue a general interrogation on that report instance | [IED reports](api-05-report.md#api-5) |
 | [`iec_report_buffered_count`](api-05-report.md#fn-iec_report_buffered_count) | Number of reports still waiting in that instance's buffer | [IED reports](api-05-report.md#api-5) |
-| [`iec_report_buf_cap`](api-05-report.md#fn-iec_report_buf_cap) | Buffer slot count of that instance. BRCB is 256, URCB is 1 | [IED reports](api-05-report.md#api-5) |
+| [`iec_report_buf_cap`](api-05-report.md#fn-iec_report_buf_cap) | Buffer slot count of that instance. BRCB is 1024, URCB is 1 | [IED reports](api-05-report.md#api-5) |
 | [`iec_report_tick`](api-05-report.md#fn-iec_report_tick) | Close the report buffer-time window, and send a full-data report on the integrity period | [IED reports](api-05-report.md#api-5) |
 | [`iec_report_encode`](api-05-report.md#fn-iec_report_encode) | Take one report and encode it into the caller's buffer | [IED reports](api-05-report.md#api-5) |
 | [`iec_report_encode_mms`](api-05-report.md#fn-iec_report_encode_mms) | Take one report and wrap it in an MMS information report (named variable list RPT) | [IED reports](api-05-report.md#api-5) |
@@ -305,6 +305,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_goose_set_max_ms`](api-06-goose-sv.md#fn-iec_goose_set_max_ms) | IED-side write of GOOSE heartbeat interval; cannot be 0 or less than MinTime; fails while publishing. TAL is written as twice MaxTime. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_id`](api-06-goose-sv.md#fn-iec_goose_set_id) | IED-side write of GoID; fails while publishing | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_datset`](api-06-goose-sv.md#fn-iec_goose_set_datset) | IED-side change of the GOOSE data set; fails while publishing | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
+| [`iec_goose_set_sec`](api-06-goose-sv.md#fn-iec_goose_set_sec) | Set the GOOSE 62351-6 key; alg 0 turns it off | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_live`](api-06-goose-sv.md#fn-iec_goose_live) | Ask whether the latest GOOSE received on this path is still within time-allowed-to-live | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_phyaddr`](api-06-goose-sv.md#fn-iec_goose_phyaddr) | Read GoCB.DstAddress (PHYCOMADDR) | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_phyaddr`](api-06-goose-sv.md#fn-iec_goose_set_phyaddr) | Write GoCB.DstAddress. Destination MAC must be multicast; APPID may only be 0000–3FFF; fails while publishing. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
@@ -322,6 +323,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_sv_92le_pack`](api-06-goose-sv.md#fn-iec_sv_92le_pack) | Pack current, voltage, and quality into a 9-2LE sample block | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_92le_get`](api-06-goose-sv.md#fn-iec_sv_92le_get) | Extract magnitude and quality of channel ch from a 9-2LE sample block | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_publish`](api-06-goose-sv.md#fn-iec_sv_publish) | Publish the current sample queue of that SvCB as one Ethernet frame | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
+| [`iec_sv_set_sec`](api-06-goose-sv.md#fn-iec_sv_set_sec) | Set the sampled-value 62351-6 key; same parameters as iec_goose_set_sec | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_enable`](api-06-goose-sv.md#fn-iec_sv_enable) | IED-side start or stop of one sampled-value publication | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_enabled`](api-06-goose-sv.md#fn-iec_sv_enabled) | Whether SvCB at index is publishing | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_ied_names`](api-06-goose-sv.md#fn-iec_sv_ied_names) | Read IEDName of that SvCB, one subscribing IED per line. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
@@ -346,6 +348,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_sv_set_gmid`](api-06-goose-sv.md#fn-iec_sv_set_gmid) | From Ed2.1, write gmIdentity into the ASDU; a NULL pointer removes the field | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_gmid`](api-06-goose-sv.md#fn-iec_sv_gmid) | Read the current SvCB gmIdentity | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_decode`](api-06-goose-sv.md#fn-iec_sv_decode) | Decode a sampled-value Ethernet frame: sample id, sample count, sample content | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
+| [`iec_sv_apply`](api-15-client-log.md#fn-iec_sv_apply) | Write sampled values into the matching SvCB data set by svID/APPID/confRev | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_lcb_count`](api-07-log-file.md#fn-iec_lcb_count) | Number of log control blocks in the model | [In-process logs and files](api-07-log-file.md#api-7) |
 | [`iec_lcb_id`](api-07-log-file.md#fn-iec_lcb_id) | LogRef of LCB at index (SCL logName) | [In-process logs and files](api-07-log-file.md#api-7) |
 | [`iec_lcb_item`](api-07-log-file.md#fn-iec_lcb_item) | MMS name LN$LG$name of LCB at index | [In-process logs and files](api-07-log-file.md#api-7) |
@@ -384,7 +387,9 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_server_port`](api-08-server.md#fn-iec_server_port) | Read the actual listen port | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_set_keepalive`](api-08-server.md#fn-iec_server_set_keepalive) | Set server TCP keepalive; idle_s of 0 disables | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_set_tls`](api-08-server.md#fn-iec_server_set_tls) | Server performs an encrypted handshake before PDU transfer | [Runtime and server](api-08-server.md#api-8) |
+| [`iec_server_set_tls_ca`](api-08-server.md#fn-iec_server_set_tls_ca) | Mutual TLS: require a client certificate during the handshake | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_set_password`](api-08-server.md#fn-iec_server_set_password) | Set the server ACSE password; empty string means no authentication | [Runtime and server](api-08-server.md#api-8) |
+| [`iec_server_set_acse_cert`](api-08-server.md#fn-iec_server_set_acse_cert) | IEC 62351-4: server ACSE certificate | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_poll`](api-08-server.md#fn-iec_server_poll) | Handle socket events once on the calling thread; timeout_ms of 0 scans once | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_request_stop`](api-08-server.md#fn-iec_server_request_stop) | Request the poll loop to stop | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_running`](api-08-server.md#fn-iec_server_running) | Whether the server is still running | [Runtime and server](api-08-server.md#api-8) |
@@ -392,8 +397,10 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_client_destroy`](api-09-client-connect.md#fn-iec_client_destroy) | Close the connection and free the client | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_connect`](api-09-client-connect.md#fn-iec_client_connect) | Complete TCP, COTP, and MMS association | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_connect_tls`](api-09-client-connect.md#fn-iec_client_connect_tls) | Perform an encrypted handshake, then complete association | [Client connection](api-09-client-connect.md#api-9) |
+| [`iec_client_set_tls`](api-09-client-connect.md#fn-iec_client_set_tls) | Set the client certificate sent later by connect_tls | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_set_keepalive`](api-09-client-connect.md#fn-iec_client_set_keepalive) | Set client TCP keepalive, same parameters as the server | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_set_password`](api-09-client-connect.md#fn-iec_client_set_password) | Write the authentication password into the association request | [Client connection](api-09-client-connect.md#api-9) |
+| [`iec_client_set_acse_cert`](api-09-client-connect.md#fn-iec_client_set_acse_cert) | IEC 62351-4: client ACSE certificate | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_max_pdu`](api-09-client-connect.md#fn-iec_client_max_pdu) | MMS PDU limit negotiated at association | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_outstanding`](api-09-client-connect.md#fn-iec_client_outstanding) | Outstanding confirmed-request limit negotiated at association | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_read_n`](api-09-client-connect.md#fn-iec_client_read_n) | Read several MMS variables at once; each member Data is laid out in dst in order; any failure fails the whole call | [Client connection](api-09-client-connect.md#api-9) |
@@ -473,6 +480,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_client_file_attr`](api-13-client-file.md#fn-iec_client_file_attr) | Read remote file length and last-modified time | [Client files](api-13-client-file.md#api-13) |
 | [`iec_client_file_obtain`](api-13-client-file.md#fn-iec_client_file_obtain) | Pull a source file to a target name on the server (peer fetches, or in-process copy) | [Client files](api-13-client-file.md#api-13) |
 | [`iec_client_file_add`](api-13-client-file.md#fn-iec_client_file_add) | Prepare a file on the client side for the peer to pull | [Client files](api-13-client-file.md#api-13) |
+| [`iec_client_file_get`](api-15-client-log.md#fn-iec_client_file_get) | GetFile: open, read, and close in sequence, writing the content to a buffer | [Client files](api-13-client-file.md#api-13) |
 | [`iec_client_get_rcb`](api-14-client-cb.md#fn-iec_client_get_rcb) | Read current attributes of a buffered or unbuffered report control block; any item failing fails the whole call | [Client control blocks](api-14-client-cb.md#api-14) |
 | [`iec_client_get_gocb`](api-14-client-cb.md#fn-iec_client_get_gocb) | Read current attributes of a GOOSE control block | [Client control blocks](api-14-client-cb.md#api-14) |
 | [`iec_client_get_svcb`](api-14-client-cb.md#fn-iec_client_get_svcb) | Read current attributes of a multicast or unicast sampled-value control block | [Client control blocks](api-14-client-cb.md#api-14) |
@@ -548,7 +556,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_edition_from_scl`](api-15-client-log.md#fn-iec_edition_from_scl) | Infer from SCL root version/revision/release (do not pass the Header document version here). version/revision/releas | [Library info and time](api-01-library.md#api-1) |
 | [`iec_edition_has`](api-15-client-log.md#fn-iec_edition_has) | Whether that edition has feat (IEC_FEAT_*). compat(0) is treated as having every implemented capability. | [Library info and time](api-01-library.md#api-1) |
 | [`iec_edition_ns`](api-15-client-log.md#fn-iec_edition_ns) | SCL namespace label, such as IEC 61850-6:2007B4. Unknown returns an empty string. Do not free. | [Library info and time](api-01-library.md#api-1) |
-| [`iec_eth_92hdr`](api-15-client-log.md#fn-iec_eth_92hdr) | Read APPID and the reserved1 simulation bit from a 9-2 header. Fails if source MAC multicast, length, Reserved1, or Reserved2 is wrong. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
+| [`iec_eth_92hdr`](api-15-client-log.md#fn-iec_eth_92hdr) | Read APPID and the reserved1 simulation bit from a 9-2 header. Fails if source MAC multicast or length is wrong. Unsigned frames keep the original Reserved1/Reserved2 rules; a 62351-6 extension is checked with CRC. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_eth_apdu`](api-15-client-log.md#fn-iec_eth_apdu) | Build an Ethernet frame: destination/source MAC, optional VLAN, EtherType, 9-2 header (APPID, length, reserved1 simulation bit). Returns 0 if it does not fit. frame out | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_eth_apdu_body`](api-15-client-log.md#fn-iec_eth_apdu_body) | Skip the Ethernet header and the 8-byte 9-2 header to get the APDU. etype is IEC_ETH_GOOSE or IEC_ETH_SV. Fails if length or reserved is wrong. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_eth_apdu_qinq`](api-15-client-log.md#fn-iec_eth_apdu_qinq) | Same as above; when vlan_outer is non-zero, tag the outer 802.1Q first, then the inner (QinQ). | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |

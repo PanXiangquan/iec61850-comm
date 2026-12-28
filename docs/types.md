@@ -265,6 +265,16 @@
 | `IEC_RPT_CONFREV` | 0x0100 | 配置版本 |
 | `IEC_RPT_SEGMENT` | 0x0200 | 分段；超过上限才按成员切开 |
 
+#### GOOSE/SV 62351-6 算法 `IEC_SEC_*`
+
+`iec_goose_set_sec` / `iec_sv_set_sec` 的 `alg`。`alg` 为 0 关闭。
+
+| 名 | 值 | 含义 |
+|----|----|------|
+| `IEC_SEC_HMAC_SHA256_128` | 1 | HMAC-SHA256 截成 16 字节，密钥 32 字节。 |
+| `IEC_SEC_HMAC_SHA256` | 2 | HMAC-SHA256 全长 32 字节，密钥 32 字节。 |
+| `IEC_SEC_AES_GMAC_128` | 3 | AES-GMAC-128，密钥 16 字节。 |
+
 ---
 
 ### 不透明句柄

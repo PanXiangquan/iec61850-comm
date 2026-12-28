@@ -11,9 +11,9 @@ void iec_diag(int level, const char *api, const char *file, int line, const char
 int iec_fail(const char *api, const char *file, int line, int err, const char *fmt, ...);
 
 /* err 为 IEC_ERR_*，其余为格式串。自动带上 __func__/__FILE__/__LINE__。 */
-#define IEC_FAIL(err, ...) iec_fail(__func__, __FILE__, __LINE__, (err), __VA_ARGS__)
-#define IEC_INFO(...) iec_diag(IEC_LOG_INFO, __func__, __FILE__, __LINE__, __VA_ARGS__)
-#define IEC_WARN(...) iec_diag(IEC_LOG_WARN, __func__, __FILE__, __LINE__, __VA_ARGS__)
-#define IEC_ERROR(...) iec_diag(IEC_LOG_ERROR, __func__, __FILE__, __LINE__, __VA_ARGS__)
+#define IEC_FAIL(err, ...) iec_fail(__func__, __FILE__, __LINE__, (err), __VA_ARGS__)  /* 记 ERROR 并返回错误码。 */
+#define IEC_INFO(...) iec_diag(IEC_LOG_INFO, __func__, __FILE__, __LINE__, __VA_ARGS__)  /* 记 INFO 日志。 */
+#define IEC_WARN(...) iec_diag(IEC_LOG_WARN, __func__, __FILE__, __LINE__, __VA_ARGS__)  /* 记 WARN 日志。 */
+#define IEC_ERROR(...) iec_diag(IEC_LOG_ERROR, __func__, __FILE__, __LINE__, __VA_ARGS__)  /* 记 ERROR 日志。 */
 
 #endif

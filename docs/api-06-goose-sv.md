@@ -393,6 +393,28 @@ int iec_goose_set_datset(IecModel *model, int index, const char *datset);
 
 </details>
 
+<a id="fn-iec_goose_set_sec"></a>
+<details>
+<summary><code>iec_goose_set_sec</code> — 设置 GOOSE 62351-6 密钥；alg 为 0 关闭</summary>
+
+设置 GOOSE 62351-6 密钥。`alg` 见 `IEC_SEC_*`；`alg` 为 0 关闭。`key_id` 不能是 0。HMAC 密钥 32 字节，AES-GMAC-128 密钥 16 字节。打开后发布帧带以太网扩展，`decode`/`apply` 校验 MAC。未设置时无签名帧行为不变。本端已开密钥时，`apply` 拒绝无签名帧。
+
+```c
+int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `model` | 入 | `IecModel *` | 模型句柄。 |
+| `alg` | 入 | `int` | `IEC_SEC_HMAC_SHA256_128`、`IEC_SEC_HMAC_SHA256`、`IEC_SEC_AES_GMAC_128`；0 关闭。 |
+| `key` | 入 | `const uint8_t *` | 密钥。关闭时可空。 |
+| `key_n` | 入 | `size_t` | 密钥长度。 |
+| `key_id` | 入 | `uint32_t` | 密钥编号，不能是 0。 |
+
+**返回：** IEC_OK(0) 成功；参数不对 `IEC_ERR_ARG`；槽位满 `IEC_ERR_NOMEM`。
+
+</details>
+
 <a id="fn-iec_goose_phyaddr"></a>
 <details>
 <summary><code>iec_goose_phyaddr</code> — 读 GoCB.DstAddress（PHYCOMADDR）</summary>
@@ -462,7 +484,7 @@ int iec_goose_live(const IecModel *model, int index);
 <details>
 <summary><code>iec_goose_decode</code> — 解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员</summary>
 
-解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员。PDU 半截、长度对不上或不认识的标签时失败。security [12] 跳过。GoCBRef、DatSet、GoID 不能空，且只能是 ISO 646 可打印字符。发布时 DatSet 写成 domain/LN$数据集名。同一字段只能出现一次。allData 里每个成员必须是一条 MMS Data。
+解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员。PDU 半截、长度对不上或不认识的标签时失败。PDU 内 security [12] 跳过。若帧带 62351-6 以太网扩展，须用已登记密钥验过 MAC，否则失败。GoCBRef、DatSet、GoID 不能空，且只能是 ISO 646 可打印字符。发布时 DatSet 写成 domain/LN$数据集名。同一字段只能出现一次。allData 里每个成员必须是一条 MMS Data。
 
 ```c
 int iec_goose_decode(const uint8_t *frame, size_t len, char *goid, size_t goid_cap, uint32_t *st_num, uint32_t *sq_num, int *bool_value, int *has_bool);
@@ -744,6 +766,28 @@ int iec_sv_publish(IecModel *model, int index);
 | `index` | 入 | `int` | 实例下标，从 0 起。 |
 
 **返回：** IEC_OK(0) 成功；负数失败，见 IEC_ERR_*，可用 iec_strerror。
+
+</details>
+
+<a id="fn-iec_sv_set_sec"></a>
+<details>
+<summary><code>iec_sv_set_sec</code> — 设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同</summary>
+
+设置采样值 62351-6 密钥。参数与 `iec_goose_set_sec` 相同。打开后 `iec_sv_publish` 带以太网扩展，`decode`/`apply` 校验 MAC。未设置时无签名帧行为不变。本端已开密钥时，`apply` 拒绝无签名帧。
+
+```c
+int iec_sv_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `model` | 入 | `IecModel *` | 模型句柄。 |
+| `alg` | 入 | `int` | `IEC_SEC_*`；0 关闭。 |
+| `key` | 入 | `const uint8_t *` | 密钥。关闭时可空。 |
+| `key_n` | 入 | `size_t` | 密钥长度。 |
+| `key_id` | 入 | `uint32_t` | 密钥编号，不能是 0。 |
+
+**返回：** IEC_OK(0) 成功；参数不对 `IEC_ERR_ARG`；槽位满 `IEC_ERR_NOMEM`。
 
 </details>
 

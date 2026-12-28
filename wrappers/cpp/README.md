@@ -295,6 +295,7 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_goose_set_max_ms` | 装置侧写 GOOSE 心跳间隔；正在发布时失败 | `model.gooseSetMaxMs(i, ms)` |
 | `iec_goose_set_id` | 装置侧写 GoID；正在发布时失败 | `model.gooseSetId(i, goid)` |
 | `iec_goose_set_datset` | 装置侧改 GOOSE 数据集；正在发布时失败 | `model.gooseSetDatset(i, datset)` |
+| `iec_goose_set_sec` | 设置 GOOSE 62351-6 密钥；alg 为 0 关闭 | `iec_goose_set_sec(model.get(), alg, key, key_n, key_id)` |
 | `iec_goose_decode` | 解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员 | `iec_goose_decode(frame, len, goid, goid_cap, st_num, sq_num, bool_value, has_bool)` |
 | `iec_goose_alldata` | 取出 GOOSE 帧里全部数据成员 | `iec_goose_alldata(frame, len, buf, sizeof(buf), &n)` |
 | `iec_goose_apply` | 按 goID 把 GOOSE allData 写入模型数据集和 ExtRef | `iec_goose_apply(model.get(), frame, len)` |
@@ -317,6 +318,7 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_sv_92le_pack` | 把电流电压和品质打成 9-2LE 采样块 | `iec_sv_92le_pack(amp, q, nch, buf, sizeof(buf), &n)` |
 | `iec_sv_92le_get` | 从 9-2LE 采样块取出第 ch 通道的幅值和品质 | `iec_sv_92le_get(sample, n, ch, amp, q)` |
 | `iec_sv_publish` | 发布该 SvCB 当前采样队列为一帧以太网；成员为空或打包失败返回错误 | `iec_sv_publish(model.get(), index)` |
+| `iec_sv_set_sec` | 设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同 | `iec_sv_set_sec(model.get(), alg, key, key_n, key_id)` |
 | `iec_sv_enable` | 装置侧打开或关闭采样值发布 | `iec_sv_enable(model.get(), index, enabled)` |
 | `iec_sv_enabled` | 第 index 个 SvCB 是否正在发布 | `model.svEnabled(i)` |
 | `iec_sv_smp_cnt` | 第 index 个 SvCB 当前 smpCnt | `model.svSmpCnt(i)` |
@@ -413,7 +415,9 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_server_set_assoc_hook` | 安装关联建立/拆除通知；fn 为空则取消 | `iec_server_set_assoc_hook(server.get(), fn, NULL)` |
 | `iec_server_set_keepalive` | 设置服务端 TCP 保活；idle_s 为 0 关闭 | `iec_server_set_keepalive(server.get(), idle_s, interval_s, cnt)` |
 | `iec_server_set_tls` | 服务端在报文传输前先做加密握手；路径超长失败不截断 | `iec_server_set_tls(server.get(), cert_file, key_file)` |
+| `iec_server_set_tls_ca` | 双向 TLS：握手时要客户端证书 | `iec_server_set_tls_ca(server.get(), ca_file)` |
 | `iec_server_set_password` | 设置服务端 ACSE 口令；空串表示不要求认证；最长 255，超长失败 | `iec_server_set_password(server.get(), password)` |
+| `iec_server_set_acse_cert` | IEC 62351-4：服务端 ACSE 证书 | `iec_server_set_acse_cert(server.get(), cert_file, key_file, ca_file)` |
 | `iec_server_set_osi` | 设置服务端 COTP CC/AARE 用的 TSEL/SSEL/PSEL/AP-title | `iec_server_set_osi(server.get(), tsel, ssel, psel, ap_title, ae_qual)` |
 | `iec_tls_supported` | 本构建是否能做 MMS TLS 客户端握手 | `iec_tls_supported()` |
 | `iec_server_poll` | 处理一次套接字事件；报告编码失败丢掉该条最旧缓冲 | `server.poll(timeout_ms)`；或 `iec_server_poll(server.get(), timeout_ms)` |
@@ -426,11 +430,13 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 |--------|------|------------|
 | `iec_client_set_keepalive` | 设置客户端 TCP 保活，与服务端同一套参数 | `iec_client_set_keepalive(client.get(), idle_s, interval_s, cnt)` |
 | `iec_client_set_password` | 把认证口令写入关联请求；最长 255，超长失败不截断 | `iec_client_set_password(client.get(), password)` |
+| `iec_client_set_acse_cert` | IEC 62351-4：客户端 ACSE 证书 | `iec_client_set_acse_cert(client.get(), cert_file, key_file, ca_file)` |
 | `iec_client_set_osi` | 设置传输层/会话层/表示层选择子和对象标题 | `iec_client_set_osi(client.get(), tsel, ssel, psel, ap_title, ae_qual)` |
 | `iec_client_create` | 创建 MMS 客户端，失败返回空 | `iec::Client client`；或 `iec_client_create()` |
 | `iec_client_destroy` | 关闭连接并释放客户端 | `/* 析构 */`；或 `iec_client_destroy(client.get())` |
 | `iec_client_connect` | 完成 TCP、COTP 和 MMS 关联 | `client.connect(host, port, timeout_ms)`；或 `iec_client_connect(client.get(), "127.0.0.1", port, timeout_ms)` |
 | `iec_client_connect_tls` | 先做加密握手再完成关联 | `iec_client_connect_tls(client.get(), "127.0.0.1", port, timeout_ms, ca_file)` |
+| `iec_client_set_tls` | 设置客户端证书，随后 connect_tls 送给对端 | `iec_client_set_tls(client.get(), cert_file, key_file)` |
 | `iec_client_max_pdu` | 关联协商的 MMS PDU 上限 | `iec_client_max_pdu(client.get())` |
 | `iec_client_outstanding` | 关联协商的未完成确认请求上限 | `iec_client_outstanding(client.get())` |
 | `iec_client_last_invoke` | 最近一次已发出确认请求的 invokeID；尚未发过为 0 | `iec_client_last_invoke(client.get())` |

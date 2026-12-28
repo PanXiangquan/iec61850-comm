@@ -454,7 +454,7 @@ int iec_report_buffered_count(const IecModel *model, int index);
 <details>
 <summary><code>iec_report_buf_cap</code> — Buffer slot count of this instance</summary>
 
-BRCB is 256; URCB is 1. Out of range returns 0.
+BRCB is 1024; URCB is 1. Out of range returns 0.
 
 ```c
 int iec_report_buf_cap(const IecModel *model, int index);

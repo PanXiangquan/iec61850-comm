@@ -46,7 +46,7 @@ void iec_client_destroy(IecClient *client);
 <details>
 <summary><code>iec_client_connect</code> — 完成 TCP、COTP 和 MMS 关联</summary>
 
-完成 TCP、COTP 和 MMS 关联。确认应答必须是 0xA1，且服务号对上本次请求。ConfirmedError 后面不能剩半截。SCL 关掉 none 且没有口令、只要求证书或强认证时，关联失败。
+完成 TCP、COTP 和 MMS 关联。确认应答必须是 0xA1，且服务号对上本次请求。ConfirmedError 后面不能剩半截。SCL 关掉 none 且没有口令、只要求证书或强认证时，明文关联失败。
 
 ```c
 int iec_client_connect(IecClient *client, const char *host, uint16_t port, int timeout_ms);
@@ -82,6 +82,26 @@ int iec_client_connect_tls(IecClient *client, const char *host, uint16_t port, i
 | `ca_file` | 入 | `const char *` | PEM 信任锚，可空。 |
 
 **返回：** IEC_OK(0) 成功；负数失败，见 IEC_ERR_*。
+
+</details>
+
+<a id="fn-iec_client_set_tls"></a>
+<details>
+<summary><code>iec_client_set_tls</code> — 设置客户端证书，随后 connect_tls 送给对端</summary>
+
+设置客户端证书，随后 `iec_client_connect_tls` 送给对端。Windows 上路径不存在时自签。路径最长 `IEC_PATH_MAX-1`；装不下返回 `IEC_ERR_ARG`，不截断。
+
+```c
+int iec_client_set_tls(IecClient *client, const char *cert_file, const char *key_file);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `client` | 入 | `IecClient *` | 客户端句柄，由 iec_client_create 得到。 |
+| `cert_file` | 入 | `const char *` | PEM 证书路径。 |
+| `key_file` | 入 | `const char *` | PEM 私钥路径。 |
+
+**返回：** IEC_OK(0) 成功；路径超长 `IEC_ERR_ARG`；未编译 TLS 时 `IEC_ERR_STATE`。
 
 </details>
 
@@ -122,6 +142,27 @@ int iec_client_set_password(IecClient *client, const char *password);
 | `password` | 入 | `const char *` | 口令；空或 NULL 表示不认证。 |
 
 **返回：** IEC_OK(0) 成功；超长 `IEC_ERR_ARG`。
+
+</details>
+
+<a id="fn-iec_client_set_acse_cert"></a>
+<details>
+<summary><code>iec_client_set_acse_cert</code> — IEC 62351-4：客户端 ACSE 证书</summary>
+
+IEC 62351-4：客户端 ACSE 证书。随后关联请求带证书，并校验 AARE 里的服务端证书。`cert_file`/`key_file` 为 PEM；路径不存在时实验室自签。`ca_file` 可空。
+
+```c
+int iec_client_set_acse_cert(IecClient *client, const char *cert_file, const char *key_file, const char *ca_file);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `client` | 入 | `IecClient *` | 客户端句柄。 |
+| `cert_file` | 入 | `const char *` | 本端证书 PEM 路径。 |
+| `key_file` | 入 | `const char *` | 本端私钥 PEM 路径。 |
+| `ca_file` | 入 | `const char *` | 信任锚，可空。 |
+
+**返回：** IEC_OK(0) 成功；空指针或路径超长 `IEC_ERR_ARG`；证书装不上 `IEC_ERR_IO`。
 
 </details>
 

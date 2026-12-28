@@ -23,7 +23,7 @@ This README covers purpose, build, call rules, and which APIs a project actually
 |----------|----------|
 | [Pick APIs by task](#pick-apis-by-task) | Minimum calls for each project role |
 | [Types: errors, enums, structs](docs/en/types.md) | `IEC_*`, `Iec*Info`, and callbacks used in parameter tables |
-| [API index](docs/en/api-index.md) | Find any of the 574 functions by name |
+| [API index](docs/en/api-index.md) | Find any of the 605 functions by name |
 | [1. Library info and time](docs/en/api-01-library.md) | Prototypes, parameters, return values |
 | [2. Model](docs/en/api-02-model.md) | Prototypes, parameters, return values |
 | [3. Data nodes](docs/en/api-03-node.md) | Prototypes, parameters, return values |
@@ -54,7 +54,7 @@ This is **one IEC 61850 communication library** (8-1 MMS + 9-2 GOOSE/SV) for ven
 
 Each application `#include "iec61850.h"` (or uses the C#/Go/Java thin wrapper) and does not encode MMS itself. Product differences live in which LNs and services the SCL enables, not in a separate “protection library” or “PV library”.
 
-There are **574** public APIs. That list is the full manual. One project uses only part of it. Start with [Pick APIs by task](#pick-apis-by-task).
+There are **605** public APIs. That list is the full manual. One project uses only part of it. Start with [Pick APIs by task](#pick-apis-by-task).
 
 **The protocol implementation is C only.** Public header: [`include/iec61850/iec61850.h`](include/iec61850/iec61850.h). C++ / C# / Go / Java load the same shared library. `iec_comm_profiles()` lists the 8-1 profiles this library implements.
 
@@ -65,8 +65,10 @@ There are **574** public APIs. That list is the full manual. One project uses on
 | MMS / TCP / IPv4 (RFC 1006 TPKT+COTP) | Yes. Write `127.0.0.1` or `0.0.0.0` in `host` / `bind_ip` |
 | MMS / TCP / IPv6 | Yes. Write `::1`, `[::1]`, or `::` (any address, dual-stack if possible) |
 | MMS / TLS (IEC 62351-3) | Optional. `iec_client_connect_tls` |
+| MMS / ACSE certificates (IEC 62351-4) | Optional. `iec_server_set_acse_cert` / `iec_client_set_acse_cert` |
 | Station GOOSE Ethernet `0x88B8` | Yes. MAC/VLAN/APPID come from SCL |
 | Sampled values Ethernet `0x88BA` | Yes |
+| GOOSE/SV signatures (IEC 62351-6) | Optional. `iec_goose_set_sec` / `iec_sv_set_sec` |
 | R-GOOSE / R-SMV, 8-2, 104, SNTP, CLNP/X.25 | No |
 
 ---
@@ -85,11 +87,16 @@ Sources are split by layer. Callers still include only `iec61850/iec61850.h`:
 
 | Directory | Contents |
 |-----------|----------|
-| `src/comm`, `include/iec61850/comm` | Buffers, diagnostics, ports, editions, Ethernet, model, SCL, FC/ASN |
-| `src/mms`, `include/iec61850/mms` | MMS / OSI, client, server, TLS |
-| `src/goose`, `include/iec61850/goose` | GOOSE |
-| `src/sv`, `include/iec61850/sv` | Sampled values |
-| `src/acsi`, `include/iec61850/acsi` | Control, reports, logs, service tracking |
+| `src/comm/common` | Buffers, diagnostics, ports, editions, Ethernet |
+| `src/comm/model`, `include/iec61850/comm` | Model, SCL, data, directory, FC/ASN |
+| `src/mms/server` | MMS server and confirmed-request handling |
+| `src/mms/client` | MMS client and request encoding |
+| `src/mms/common`, `include/iec61850/mms` | OSI, TLS, and shared MMS definitions |
+| `src/goose/publisher`, `src/goose/subscriber`, `src/goose/common`, `include/iec61850/goose` | GOOSE publish, subscribe, and shared codec |
+| `src/sv/publisher`, `src/sv/subscriber`, `src/sv/common`, `include/iec61850/sv` | Sampled-value publish, subscribe, and shared packing |
+| `src/acsi/server`, `include/iec61850/acsi` | Control, reports, logs, service tracking |
+
+Source files longer than about 1000 lines are split by small feature into fragments in the same directory, named `xxx_feature`, for example `dir_names.c` and `control_operate.c`. The original file `#include`s those fragments, so the translation unit stays the same. `IecNode`, `IecCtl`, `IecModel`, and `IecClient` live in `model_node.h`, `model_ctl.h`, `model_core.h`, and `client_priv.h`; field order and layout are unchanged.
 
 Set environment variable **`IEC61850_LIB`** to the absolute path of the shared library if needed.
 
@@ -134,7 +141,7 @@ These tests cover what this library can check against itself. They are **not** a
 
 ## Call rules
 
-If you do not know which function to call, start with [Pick APIs by task](#pick-apis-by-task). That section lists the minimum set for each project role. You do not need all 574 APIs. After you have a function name, open [API index](docs/en/api-index.md#fn-index) for parameters.
+If you do not know which function to call, start with [Pick APIs by task](#pick-apis-by-task). That section lists the minimum set for each project role. You do not need all 605 APIs. After you have a function name, open [API index](docs/en/api-index.md#fn-index) for parameters.
 
 Every language follows these rules:
 
@@ -199,7 +206,7 @@ Public functions are all in C: every `IEC_API` in [`include/iec61850/iec61850.h`
 
 <h3 id="pick-apis-by-task">Pick APIs by task</h3>
 
-There are **574** public APIs. That list is the full manual. One project usually plays one or two roles and uses a small subset. After you know which functions to call, use [API index](docs/en/api-index.md#fn-index) and the group pages for parameters.
+There are **605** public APIs. That list is the full manual. One project usually plays one or two roles and uses a small subset. After you know which functions to call, use [API index](docs/en/api-index.md#fn-index) and the group pages for parameters.
 
 Model lookup uses dots: `DEMOLD0/GGIO1.Ind1.stVal`. Client MMS uses dollar signs: `GGIO1$ST$Ind1$stVal`. Always check the return value. `iec_strerror` turns it into a short sentence.
 
@@ -282,7 +289,7 @@ For typed values, pick one read/write pair that matches the leaf, for example `r
 | Setting groups | [`iec_sg_select_edit`](docs/en/api-04-control-sg.md#fn-iec_sg_select_edit) → typed `iec_sg_set_*` → [`iec_sg_confirm`](docs/en/api-04-control-sg.md#fn-iec_sg_confirm) → [`iec_sg_select_active`](docs/en/api-04-control-sg.md#fn-iec_sg_select_active) | [`iec_client_sg_select_edit`](docs/en/api-14-client-cb.md#fn-iec_client_sg_select_edit) → [`iec_client_sg_confirm`](docs/en/api-14-client-cb.md#fn-iec_client_sg_confirm) → [`iec_client_sg_select_active`](docs/en/api-14-client-cb.md#fn-iec_client_sg_select_active) |
 | Files | [`iec_file_add`](docs/en/api-07-log-file.md#fn-iec_file_add) puts a file in the model | [`iec_client_file_dir`](docs/en/api-13-client-file.md#fn-iec_client_file_dir), [`iec_client_file_open`](docs/en/api-13-client-file.md#fn-iec_client_file_open) / `read` / `close`, or one-shot [`iec_client_file_get`](docs/en/api-15-client-log.md#fn-iec_client_file_get) |
 | Logs | [`iec_log_write`](docs/en/api-07-log-file.md#fn-iec_log_write), [`iec_lcb_enable`](docs/en/api-07-log-file.md#fn-iec_lcb_enable) | [`iec_client_log_read`](docs/en/api-15-client-log.md#fn-iec_client_log_read) |
-| Password / TLS | [`iec_server_set_password`](docs/en/api-08-server.md#fn-iec_server_set_password), [`iec_server_set_tls`](docs/en/api-08-server.md#fn-iec_server_set_tls) | [`iec_client_set_password`](docs/en/api-09-client-connect.md#fn-iec_client_set_password), [`iec_client_connect_tls`](docs/en/api-09-client-connect.md#fn-iec_client_connect_tls) |
+| Password / TLS | [`iec_server_set_password`](docs/en/api-08-server.md#fn-iec_server_set_password), [`iec_server_set_tls`](docs/en/api-08-server.md#fn-iec_server_set_tls), [`iec_server_set_tls_ca`](docs/en/api-08-server.md#fn-iec_server_set_tls_ca) | [`iec_client_set_password`](docs/en/api-09-client-connect.md#fn-iec_client_set_password), [`iec_client_set_tls`](docs/en/api-09-client-connect.md#fn-iec_client_set_tls), [`iec_client_connect_tls`](docs/en/api-09-client-connect.md#fn-iec_client_connect_tls) |
 | Diagnostic log | [`iec_set_log_hook`](docs/en/api-15-client-log.md#fn-iec_set_log_hook) | Same |
 
 On control failure, the client reads LastApplError with [`iec_client_control_note`](docs/en/api-10-client-rw.md#fn-iec_client_control_note). Ordinary read/write failures use the return value and [`iec_client_last_error`](docs/en/api-09-client-connect.md#fn-iec_client_last_error).
@@ -352,5 +359,5 @@ Shortest C path: `iec_model_create` → `iec_model_load_file` → `iec_model_fin
 - Interoperability certificates with third-party stacks, and IEC 61850-10 laboratory programs. `ctest` covers this library against itself, checked against 7-2/8-1 semantics.
 - Dual-network switchover policy, virtual-terminal CRC (not an 8-1 frame field).
 - IEC 61850-8-2, IEC 60870-5-104, R-GOOSE/R-SMV, SNTP, NIC capture, SQLite, HTTP/JSON, generating C from SCD: other transports or demo glue, not this library.
-- IEC 62351-3 MMS TLS is optional (Windows Schannel / optional OpenSSL). mbedtls is not bundled. Station GOOSE/SV multicast still does not use TLS.
+- IEC 62351-3 MMS TLS is optional (Windows Schannel / optional OpenSSL). mbedtls is not bundled. Station GOOSE/SV multicast still does not use TLS. IEC 62351-4 ACSE certificates and IEC 62351-6 GOOSE/SV signatures are optional; the caller supplies certificates and keys.
 - Protection, inverters, governors, screens: vendor application code that calls this library.

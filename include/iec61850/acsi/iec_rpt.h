@@ -28,13 +28,13 @@ typedef struct IecRptPdu {
   char rpt_id[512];      /* RptID。缺省可含域名，按对象引用长度 */
   char datset[512];      /* DatSet，形如 domain/LN$名；OptFlds 未带则为空串 */
   uint16_t optflds;      /* OptFlds，10 位，与 IEC_RPT_* 一致 */
-  uint16_t sq_num;       /* SeqNum */
+  uint16_t sq_num;       /* SeqNum：同一状态下的重传序号。 */
   uint8_t entry_time[8]; /* TimeOfEntry 转成 8 字节 UTC 布局（秒在前 4 字节） */
   int has_time;          /* 非 0 表示带了 TimeOfEntry */
   int buf_ovfl;          /* BufOvfl */
-  uint8_t entry_id[8];   /* EntryID */
+  uint8_t entry_id[8];   /* EntryID：最旧一条 EntryID，没有则为 0。 */
   int has_entry;         /* 非 0 表示带了 EntryID */
-  uint32_t conf_rev;     /* ConfRev */
+  uint32_t conf_rev;     /* ConfRev：配置版本 ConfRev。 */
   uint16_t sub_sq;       /* SubSeqNum。OptFlds.segmentation 时才有，从 0 起 */
   int more_seg;          /* MoreSegmentsFollow。后面还有分段为非 0 */
   uint32_t inclusion;    /* 包含位，bit0 对应数据集第 0 个成员 */

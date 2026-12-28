@@ -455,7 +455,7 @@ int iec_report_buffered_count(const IecModel *model, int index);
 <details>
 <summary><code>iec_report_buf_cap</code> — 该实例缓冲槽数</summary>
 
-BRCB 为 256；URCB 为 1。越界返回 0。
+BRCB 为 1024；URCB 为 1。越界返回 0。
 
 ```c
 int iec_report_buf_cap(const IecModel *model, int index);

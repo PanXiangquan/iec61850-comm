@@ -1,0 +1,10 @@
+/* scl.c：按小功能包含，编译单元与切开前相同，功能与性能不变。 */
+#include "scl_xml.c"
+#include "scl_type.c"
+#include "scl_ln.c"
+#include "scl_cb.c"
+#include "scl_svc.c"
+#include "scl_name.c"
+#include "scl_schema.c"
+#include "scl_tree.c"
+#include "scl_file.c"

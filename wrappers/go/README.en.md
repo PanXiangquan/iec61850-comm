@@ -1745,6 +1745,15 @@ purego.RegisterLibFunc(&fnGooseSetDatset, handle, "iec_goose_set_datset")
 // Already wrapped: m.GooseSetDatset(i, datset)
 ```
 
+#### `iec_goose_set_sec`
+
+Purpose: Set the GOOSE 62351-6 key; alg 0 turns it off
+
+```go
+var fnGooseSetSec func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32
+purego.RegisterLibFunc(&fnGooseSetSec, handle, "iec_goose_set_sec")
+```
+
 #### `iec_goose_decode`
 
 Purpose: Decode a GOOSE Ethernet frame: application id, state number, retransmission number, first Boolean member
@@ -1920,6 +1929,15 @@ Purpose: Publish the current sample queue of this SvCB as one Ethernet frame. Re
 // Purpose: Publish the current sample queue of this SvCB as one Ethernet frame
 var fnSvPublish func(unsafe.Pointer, int32) int32
 purego.RegisterLibFunc(&fnSvPublish, handle, "iec_sv_publish")
+```
+
+#### `iec_sv_set_sec`
+
+Purpose: Set the sampled-value 62351-6 key; same parameters as iec_goose_set_sec
+
+```go
+var fnSvSetSec func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32
+purego.RegisterLibFunc(&fnSvSetSec, handle, "iec_sv_set_sec")
 ```
 
 #### `iec_sv_enable`
@@ -2552,6 +2570,15 @@ var fnServerSetTls func(unsafe.Pointer, string, string) int32
 purego.RegisterLibFunc(&fnServerSetTls, handle, "iec_server_set_tls")
 ```
 
+#### `iec_server_set_tls_ca`
+
+Purpose: Mutual TLS: require a client certificate during the handshake
+
+```go
+var fnServerSetTlsCa func(unsafe.Pointer, string) int32
+purego.RegisterLibFunc(&fnServerSetTlsCa, handle, "iec_server_set_tls_ca")
+```
+
 #### `iec_server_set_password`
 
 Purpose: Set the server ACSE password; empty string means no authentication. At most 255; too long fails without truncating
@@ -2560,6 +2587,15 @@ Purpose: Set the server ACSE password; empty string means no authentication. At 
 // Purpose: Set the server ACSE password; empty string means no authentication
 var fnServerSetPassword func(unsafe.Pointer, string) int32
 purego.RegisterLibFunc(&fnServerSetPassword, handle, "iec_server_set_password")
+```
+
+#### `iec_server_set_acse_cert`
+
+Purpose: IEC 62351-4: server ACSE certificate
+
+```go
+var fnServerSetAcseCert func(unsafe.Pointer, string, string, string) int32
+purego.RegisterLibFunc(&fnServerSetAcseCert, handle, "iec_server_set_acse_cert")
 ```
 
 #### `iec_server_set_osi`
@@ -2634,6 +2670,15 @@ var fnClientSetPassword func(unsafe.Pointer, string) int32
 purego.RegisterLibFunc(&fnClientSetPassword, handle, "iec_client_set_password")
 ```
 
+#### `iec_client_set_acse_cert`
+
+Purpose: IEC 62351-4: client ACSE certificate
+
+```go
+var fnClientSetAcseCert func(unsafe.Pointer, string, string, string) int32
+purego.RegisterLibFunc(&fnClientSetAcseCert, handle, "iec_client_set_acse_cert")
+```
+
 #### `iec_client_set_osi`
 
 Purpose: Set transport/session/presentation selectors and the object title
@@ -2682,6 +2727,15 @@ Purpose: Perform the encrypted handshake, then complete association
 // Purpose: Perform the encrypted handshake, then complete association
 var fnClientConnectTls func(unsafe.Pointer, string, uint16, int32, string) int32
 purego.RegisterLibFunc(&fnClientConnectTls, handle, "iec_client_connect_tls")
+```
+
+#### `iec_client_set_tls`
+
+Purpose: Set the client certificate sent later by connect_tls
+
+```go
+var fnClientSetTls func(unsafe.Pointer, string, string) int32
+purego.RegisterLibFunc(&fnClientSetTls, handle, "iec_client_set_tls")
 ```
 
 #### `iec_client_max_pdu`

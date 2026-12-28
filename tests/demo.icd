@@ -137,12 +137,16 @@
       <DA name="t" fc="ST" bType="Timestamp"/>
       <DA name="blkEna" fc="BL" bType="BOOLEAN"/>
     </DOType>
-    <DOType id="HMV_T" cdc="MV">
+    <DOType id="HMV_T" cdc="CMV">
       <DA name="cVal" fc="MX" bType="FLOAT32" count="4"/>
+      <DA name="q" fc="MX" bType="Quality"/>
+      <DA name="t" fc="MX" bType="Timestamp"/>
       <DA name="mod" fc="ST" bType="Enum" type="Mod"/>
     </DOType>
     <DOType id="MV64_T" cdc="MV">
       <DA name="mag" fc="MX" bType="FLOAT64"/>
+      <DA name="q" fc="MX" bType="Quality"/>
+      <DA name="t" fc="MX" bType="Timestamp"/>
     </DOType>
     <DOType id="MV_T" cdc="MV">
       <DA name="mag" fc="MX" bType="Struct" type="AnalogueValue"/>
@@ -299,6 +303,9 @@
       <DA name="t" fc="ST" bType="Timestamp"/>
     </DOType>
     <DOType id="TCMDSP_T" cdc="BSC">
+      <DA name="stVal" fc="ST" bType="Tcmd"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
       <DA name="setVal" fc="SP" bType="Tcmd"/>
     </DOType>
     <DOType id="BITS_T" cdc="INS">

@@ -12,12 +12,13 @@
 #include <pthread.h>
 #endif
 
-#define NCALL 100000
-#define NTHR 16
-#define PER (NCALL / NTHR)
+#define NCALL 100000  /* 每个接口的调用次数。 */
+#define NTHR 16  /* 并发线程数。 */
+#define PER (NCALL / NTHR)  /* 每个线程的调用次数。 */
 
 static atomic_int g_fail;
 
+/* 条件不成立时记下失败。 */
 static void hit(int cond, const char *msg) {
   if (!cond) {
     fprintf(stderr, "FAIL %s\n", msg);
@@ -25,6 +26,7 @@ static void hit(int cond, const char *msg) {
   }
 }
 
+/* 库把日志交给这里，测试程序再决定是否打印。 */
 static void on_log(void *u, int level, const char *api, const char *file, int line, const char *msg) {
   (void)u;
   (void)level;
@@ -41,6 +43,7 @@ static unsigned __stdcall serve(void *p) {
   return 0;
 }
 #else
+/* 服务端线程，循环 poll，直到 request_stop。 */
 static void *serve(void *p) {
   IecServer *s = (IecServer *)p;
   while (iec_server_running(s)) iec_server_poll(s, 0);
@@ -49,12 +52,13 @@ static void *serve(void *p) {
 #endif
 
 typedef struct NodeJob {
-  const char *path;
+  const char *path; /* 对象路径。 */
 } NodeJob;
 
 #ifdef _WIN32
 static unsigned __stdcall node_worker(void *p) {
 #else
+/* 性能测试里读写节点的工作线程。 */
 static void *node_worker(void *p) {
 #endif
   NodeJob *j = (NodeJob *)p;
@@ -77,12 +81,13 @@ static void *node_worker(void *p) {
 }
 
 typedef struct MmsJob {
-  uint16_t port;
+  uint16_t port; /* TCP 端口。 */
 } MmsJob;
 
 #ifdef _WIN32
 static unsigned __stdcall mms_worker(void *p) {
 #else
+/* 压力/性能测试里循环发 MMS 请求的工作线程。 */
 static void *mms_worker(void *p) {
 #endif
   MmsJob *j = (MmsJob *)p;
@@ -100,6 +105,7 @@ static void *mms_worker(void *p) {
 #endif
 }
 
+/* C 语言调用示例：装入 SCL，打印域名、报告标识以及 GOOSE、采样值个数。 */
 int main(int argc, char **argv) {
   const char *path = argc > 1 ? argv[1] : "tests/demo.icd";
   IecModel *m;

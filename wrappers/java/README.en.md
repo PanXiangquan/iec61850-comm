@@ -2148,6 +2148,15 @@ Purpose: IED-side change of the GOOSE data set; fails while publishing
 down(linker, "iec_goose_set_datset", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
 ```
 
+#### `iec_goose_set_sec`
+
+Purpose: Set the GOOSE 62351-6 key; alg 0 turns it off
+
+```java
+// C: int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+down(linker, "iec_goose_set_sec", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
 #### `iec_goose_decode`
 
 Purpose: Decode a GOOSE Ethernet frame: application id, state number, retransmission number, first Boolean member
@@ -2355,6 +2364,17 @@ Purpose: Publish the current sample queue of this SvCB as one Ethernet frame. Re
 // Purpose: Publish the current sample queue of this SvCB as one Ethernet frame
 // C: int iec_sv_publish(IecModel *model, int index);
 down(linker, "iec_sv_publish", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
+Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.
+
+#### `iec_sv_set_sec`
+
+Purpose: Set the sampled-value 62351-6 key; same parameters as iec_goose_set_sec
+
+```java
+// C: int iec_sv_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+down(linker, "iec_sv_set_sec", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
 ```
 
 Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.
@@ -3082,6 +3102,17 @@ down(linker, "iec_server_set_tls", MethodType.methodType(/* map as in the table 
 
 Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.
 
+#### `iec_server_set_tls_ca`
+
+Purpose: Mutual TLS: require a client certificate during the handshake
+
+```java
+// C: int iec_server_set_tls_ca(IecServer *server, const char *ca_file);
+down(linker, "iec_server_set_tls_ca", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
+Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.
+
 #### `iec_server_set_password`
 
 Purpose: Set the server ACSE password; empty string means no authentication. At most 255; too long fails without truncating
@@ -3090,6 +3121,17 @@ Purpose: Set the server ACSE password; empty string means no authentication. At 
 // Purpose: Set the server ACSE password; empty string means no authentication
 // C: int iec_server_set_password(IecServer *server, const char *password);
 down(linker, "iec_server_set_password", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
+Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.
+
+#### `iec_server_set_acse_cert`
+
+Purpose: IEC 62351-4: server ACSE certificate
+
+```java
+// C: int iec_server_set_acse_cert(IecServer *server, const char *cert_file, const char *key_file, const char *ca_file);
+down(linker, "iec_server_set_acse_cert", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
 ```
 
 Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.
@@ -3183,6 +3225,17 @@ down(linker, "iec_client_set_password", MethodType.methodType(/* map as in the t
 
 Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.
 
+#### `iec_client_set_acse_cert`
+
+Purpose: IEC 62351-4: client ACSE certificate
+
+```java
+// C: int iec_client_set_acse_cert(IecClient *client, const char *cert_file, const char *key_file, const char *ca_file);
+down(linker, "iec_client_set_acse_cert", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
+Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.
+
 #### `iec_client_set_osi`
 
 Purpose: Set transport/session/presentation selectors and the object title
@@ -3242,6 +3295,17 @@ Purpose: Perform the encrypted handshake, then complete association
 // Purpose: Perform the encrypted handshake, then complete association
 // C: int iec_client_connect_tls(IecClient *client, const char *host, uint16_t port, int timeout_ms, const char *ca_file);
 down(linker, "iec_client_connect_tls", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
+Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.
+
+#### `iec_client_set_tls`
+
+Purpose: Set the client certificate sent later by connect_tls
+
+```java
+// C: int iec_client_set_tls(IecClient *client, const char *cert_file, const char *key_file);
+down(linker, "iec_client_set_tls", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
 ```
 
 Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.

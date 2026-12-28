@@ -2148,6 +2148,15 @@ down(linker, "iec_goose_set_id", MethodType.methodType(/* 按上表映射 */), F
 down(linker, "iec_goose_set_datset", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
 ```
 
+#### `iec_goose_set_sec`
+
+作用：设置 GOOSE 62351-6 密钥；alg 为 0 关闭
+
+```java
+// C: int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+down(linker, "iec_goose_set_sec", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
 #### `iec_goose_decode`
 
 作用：解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员
@@ -2355,6 +2364,17 @@ down(linker, "iec_sv_92le_get", MethodType.methodType(/* 按上表映射 */), Fu
 // 作用：发布该 SvCB 当前采样队列为一帧以太网
 // C: int iec_sv_publish(IecModel *model, int index);
 down(linker, "iec_sv_publish", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
+调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。
+
+#### `iec_sv_set_sec`
+
+作用：设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同
+
+```java
+// C: int iec_sv_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+down(linker, "iec_sv_set_sec", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
 ```
 
 调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。
@@ -3082,6 +3102,17 @@ down(linker, "iec_server_set_tls", MethodType.methodType(/* 按上表映射 */),
 
 调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。
 
+#### `iec_server_set_tls_ca`
+
+作用：双向 TLS：握手时要客户端证书
+
+```java
+// C: int iec_server_set_tls_ca(IecServer *server, const char *ca_file);
+down(linker, "iec_server_set_tls_ca", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
+调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。
+
 #### `iec_server_set_password`
 
 作用：设置服务端 ACSE 口令；空串表示不要求认证。最长 255，超长失败，不截断
@@ -3090,6 +3121,17 @@ down(linker, "iec_server_set_tls", MethodType.methodType(/* 按上表映射 */),
 // 作用：设置服务端 ACSE 口令；空串表示不要求认证
 // C: int iec_server_set_password(IecServer *server, const char *password);
 down(linker, "iec_server_set_password", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
+调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。
+
+#### `iec_server_set_acse_cert`
+
+作用：IEC 62351-4：服务端 ACSE 证书
+
+```java
+// C: int iec_server_set_acse_cert(IecServer *server, const char *cert_file, const char *key_file, const char *ca_file);
+down(linker, "iec_server_set_acse_cert", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
 ```
 
 调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。
@@ -3183,6 +3225,17 @@ down(linker, "iec_client_set_password", MethodType.methodType(/* 按上表映射
 
 调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。
 
+#### `iec_client_set_acse_cert`
+
+作用：IEC 62351-4：客户端 ACSE 证书
+
+```java
+// C: int iec_client_set_acse_cert(IecClient *client, const char *cert_file, const char *key_file, const char *ca_file);
+down(linker, "iec_client_set_acse_cert", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
+调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。
+
 #### `iec_client_set_osi`
 
 作用：设置传输层/会话层/表示层选择子和对象标题
@@ -3242,6 +3295,17 @@ down(linker, "iec_client_connect", MethodType.methodType(/* 按上表映射 */),
 // 作用：先做加密握手再完成关联
 // C: int iec_client_connect_tls(IecClient *client, const char *host, uint16_t port, int timeout_ms, const char *ca_file);
 down(linker, "iec_client_connect_tls", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+```
+
+调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。
+
+#### `iec_client_set_tls`
+
+作用：设置客户端证书，随后 connect_tls 送给对端
+
+```java
+// C: int iec_client_set_tls(IecClient *client, const char *cert_file, const char *key_file);
+down(linker, "iec_client_set_tls", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
 ```
 
 调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。

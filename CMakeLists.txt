@@ -14,29 +14,30 @@ if(UNIX)
 endif()
 
 add_library(iec61850 SHARED
-  src/comm/diag.c
-  src/comm/edition.c
-  src/comm/port.c
-  src/comm/buf.c
-  src/comm/eth.c
-  src/mms/osi.c
-  src/comm/model.c
-  src/comm/dataset.c
-  src/comm/dir.c
-  src/comm/cb_mms.c
-  src/comm/data.c
-  src/acsi/log.c
-  src/comm/scl.c
-  src/acsi/control.c
-  src/acsi/trk.c
-  src/acsi/report.c
+  src/comm/common/diag.c
+  src/comm/common/edition.c
+  src/comm/common/port.c
+  src/comm/common/buf.c
+  src/comm/common/eth.c
+  src/mms/common/osi.c
+  src/comm/model/model.c
+  src/comm/model/dataset.c
+  src/comm/model/dir.c
+  src/comm/model/cb_mms.c
+  src/comm/model/data.c
+  src/acsi/server/log.c
+  src/comm/model/scl.c
+  src/acsi/server/control.c
+  src/acsi/server/trk.c
+  src/acsi/server/report.c
   src/goose/goose.c
   src/sv/sv.c
-  src/mms/mms_req.c
-  src/mms/mms.c
-  src/mms/server.c
-  src/mms/client.c
-  src/mms/mms_tls.c
+  src/mms/client/mms_req.c
+  src/mms/server/mms.c
+  src/mms/server/server.c
+  src/mms/client/client.c
+  src/mms/common/mms_tls.c
+  src/comm/common/sec.c
 )
 # 四个调用层都按 libiec61850 这个名字加载：Windows 是 .dll，Linux 是 .so，macOS 是 .dylib。
 set_target_properties(iec61850 PROPERTIES OUTPUT_NAME "iec61850" PREFIX "lib")
@@ -46,7 +47,10 @@ target_include_directories(iec61850
 )
 target_compile_definitions(iec61850 PRIVATE IEC61850_BUILD)
 if(WIN32)
-  target_link_libraries(iec61850 PUBLIC ws2_32 secur32 crypt32)
+  target_link_libraries(iec61850 PUBLIC ws2_32 secur32 crypt32 bcrypt)
+else()
+  find_package(Threads REQUIRED)
+  target_link_libraries(iec61850 PUBLIC Threads::Threads)
 endif()
 # Windows 走系统 Schannel，不把 OpenSSL/mbedtls 链进默认 dll。
 if(NOT WIN32)

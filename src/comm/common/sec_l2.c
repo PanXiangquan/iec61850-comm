@@ -1,0 +1,367 @@
+/* sec.c：IEC 62351-6 GOOSE/SV 以太网扩展。 */
+#define IEC_L2_SLOT_MAX 16
+
+typedef struct {
+  IecModel *m;
+  int goose_alg, sv_alg;
+  uint8_t goose_key[IEC_SEC_KEY_MAX], sv_key[IEC_SEC_KEY_MAX];
+  size_t goose_kn, sv_kn;
+  uint32_t goose_kid, sv_kid;
+  uint32_t goose_iv, sv_iv;
+} IecL2Slot;
+
+static IecL2Slot g_l2[IEC_L2_SLOT_MAX];
+static void *g_l2_lock;
+
+static void l2_lock(void) {
+  if (!g_l2_lock) g_l2_lock = iec_lock_new();
+  iec_lock_enter(g_l2_lock);
+}
+static void l2_unlock(void) { iec_lock_leave(g_l2_lock); }
+
+static IecL2Slot *l2_find(IecModel *m) {
+  int i;
+  if (!m) return NULL;
+  for (i = 0; i < IEC_L2_SLOT_MAX; i++)
+    if (g_l2[i].m == m) return &g_l2[i];
+  return NULL;
+}
+
+static IecL2Slot *l2_put(IecModel *m) {
+  int i;
+  IecL2Slot *s = l2_find(m);
+  if (s) return s;
+  for (i = 0; i < IEC_L2_SLOT_MAX; i++) {
+    if (!g_l2[i].m) {
+      g_l2[i].m = m;
+      return &g_l2[i];
+    }
+  }
+  return NULL;
+}
+
+void iec_l2_drop(IecModel *m) {
+  IecL2Slot *s;
+  l2_lock();
+  s = l2_find(m);
+  if (s) memset(s, 0, sizeof(*s));
+  l2_unlock();
+}
+
+static int l2_mac_len(int alg) {
+  if (alg == IEC_SEC_HMAC_SHA256_128) return 16;
+  if (alg == IEC_SEC_HMAC_SHA256) return 32;
+  if (alg == IEC_SEC_AES_GMAC_128) return 16;
+  return 0;
+}
+
+static int l2_set(IecModel *model, int is_sv, int alg, const uint8_t *key, size_t key_n, uint32_t key_id) {
+  IecL2Slot *s;
+  int need;
+  if (!model) return IEC_ERR_ARG;
+  if (alg == 0) {
+    l2_lock();
+    s = l2_find(model);
+    if (s) {
+      if (is_sv) {
+        s->sv_alg = 0;
+        s->sv_kn = 0;
+      } else {
+        s->goose_alg = 0;
+        s->goose_kn = 0;
+      }
+    }
+    l2_unlock();
+    return IEC_OK;
+  }
+  need = (alg == IEC_SEC_AES_GMAC_128) ? 16 : 32;
+  if (!key || key_n != (size_t)need || !l2_mac_len(alg) || !key_id) return IEC_ERR_ARG;
+  l2_lock();
+  s = l2_put(model);
+  if (!s) {
+    l2_unlock();
+    return IEC_ERR_NOMEM;
+  }
+  if (is_sv) {
+    s->sv_alg = alg;
+    memcpy(s->sv_key, key, key_n);
+    s->sv_kn = key_n;
+    s->sv_kid = key_id;
+  } else {
+    s->goose_alg = alg;
+    memcpy(s->goose_key, key, key_n);
+    s->goose_kn = key_n;
+    s->goose_kid = key_id;
+  }
+  l2_unlock();
+  return IEC_OK;
+}
+
+int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id) {
+  return l2_set(model, 0, alg, key, key_n, key_id);
+}
+int iec_sv_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id) {
+  return l2_set(model, 1, alg, key, key_n, key_id);
+}
+
+/* 本模型是否已打开 GOOSE 或 SV 的 62351-6 密钥。 */
+int iec_sec_l2_on(IecModel *model, int is_sv) {
+  IecL2Slot *s;
+  int on;
+  if (!model) return 0;
+  l2_lock();
+  s = l2_find(model);
+  on = s && (is_sv ? s->sv_alg : s->goose_alg);
+  l2_unlock();
+  return on ? 1 : 0;
+}
+
+/* Length 之后若 Reserved1 低 12 位或 Reserved2 非 0，按 62351-6 扩展解析。
+   无签名帧后面的以太网填充仍走原来的 Reserved 规则。 */
+int iec_sec_l2_ext(const uint8_t *frame, size_t len, uint16_t etype, size_t *hdr_off, size_t *apdu_end, size_t *ext_n) {
+  size_t off = 0, n, end, i, used = 0;
+  uint16_t r1, r2;
+  IecRd rd;
+  uint8_t tag;
+  const uint8_t *v;
+  size_t l;
+  if (iec_eth_find(frame, len, etype, &off) != 0 || off + 8 > len) return 0;
+  n = (size_t)((frame[off + 2] << 8) | frame[off + 3]);
+  if (n < 8 || off + n > len) return 0;
+  end = off + n;
+  r1 = (uint16_t)((frame[off + 4] << 8) | frame[off + 5]);
+  r2 = (uint16_t)((frame[off + 6] << 8) | frame[off + 7]);
+  if (end >= len) return 0; /* 无后续字节，含仿真位 0x0100 的无签名帧 */
+  if (frame[end] != 0xA0) {
+    if (r2 == 0 && (r1 == 0 || r1 == 0x0100 || r1 == 0x8000)) return 0; /* 填充 */
+    return -1;
+  }
+  rd.p = frame + end;
+  rd.n = len - end;
+  rd.off = 0;
+  if (iec_rd_tlv(&rd, &tag, &v, &l) != 0 || tag != 0xA0) return -1;
+  used = rd.off;
+  for (i = end + used; i < len; i++)
+    if (frame[i]) return -1; /* 扩展后面只允许 0 填充 */
+  if ((r1 & 0x0fffu) != used) return -1;
+  if (hdr_off) *hdr_off = off;
+  if (apdu_end) *apdu_end = end;
+  if (ext_n) *ext_n = used;
+  return 1;
+}
+
+/* 带扩展时核对 Reserved2 CRC。无扩展走原来的 Reserved1/Reserved2 规则。 */
+int iec_sec_l2_hdr_ok(const uint8_t *frame, size_t len, uint16_t etype) {
+  size_t off = 0, end = 0, ext = 0;
+  uint16_t crc, got;
+  int has = iec_sec_l2_ext(frame, len, etype, &off, &end, &ext);
+  if (has <= 0) return has;
+  if (off < 2) return -1;
+  crc = iec_sec_crc16(frame + off - 2, 8); /* EtherType 起 8 字节，不含 Reserved2 */
+  got = (uint16_t)((frame[off + 6] << 8) | frame[off + 7]);
+  if (got != crc) return -1;
+  if (ext < 8 || ext > 0x0fff) return -1;
+  return 1;
+}
+
+static int l2_mac(int alg, const uint8_t *key, size_t kn, const uint8_t iv[16], const uint8_t *p, size_t n, uint8_t *out,
+                  size_t out_n) {
+  uint8_t full[32];
+  if (alg == IEC_SEC_AES_GMAC_128) {
+    if (out_n < 16) return -1;
+    return iec_sec_aes_gmac(key, kn, iv, p, n, out);
+  }
+  iec_sec_hmac_sha256(key, kn, p, n, full);
+  if (out_n > 32) return -1;
+  memcpy(out, full, out_n);
+  return 0;
+}
+
+static int l2_ber_int(IecBuf *b, uint8_t tag, int64_t v) {
+  return iec_buf_int64(b, tag, v);
+}
+
+/* 在已组好的以太帧后追加 62351-6 扩展。frame/n 进出；cap 是当前缓冲容量。成功后 *frame 可能换新缓冲。 */
+int iec_sec_l2_sign(IecModel *model, int is_sv, uint8_t **frame, size_t *n, size_t *cap) {
+  IecL2Slot *s;
+  int alg, mac_n;
+  uint8_t *key, iv[16], mac[32], ext[256];
+  size_t kn, ext_n = 0, off = 0, end = 0, dummy = 0;
+  uint32_t kid;
+  IecBuf auth, body, wrap;
+  uint16_t etype, crc, r1;
+  uint8_t *out;
+  size_t total;
+  uint32_t now;
+  if (!model || !frame || !*frame || !n || !cap) return IEC_OK;
+  l2_lock();
+  s = l2_find(model);
+  if (!s || (is_sv ? !s->sv_alg : !s->goose_alg)) {
+    l2_unlock();
+    return IEC_OK;
+  }
+  alg = is_sv ? s->sv_alg : s->goose_alg;
+  key = is_sv ? s->sv_key : s->goose_key;
+  kn = is_sv ? s->sv_kn : s->goose_kn;
+  kid = is_sv ? s->sv_kid : s->goose_kid;
+  if (is_sv) s->sv_iv++;
+  else s->goose_iv++;
+  now = is_sv ? s->sv_iv : s->goose_iv;
+  l2_unlock();
+  etype = is_sv ? IEC_ETH_SV : IEC_ETH_GOOSE;
+  if (iec_eth_find(*frame, *n, etype, &off) != 0) return IEC_ERR;
+  mac_n = l2_mac_len(alg);
+  memset(iv, 0, sizeof(iv));
+  if (alg == IEC_SEC_AES_GMAC_128) {
+    uint32_t t = (uint32_t)time(NULL);
+    iv[0] = (uint8_t)(t >> 24);
+    iv[1] = (uint8_t)(t >> 16);
+    iv[2] = (uint8_t)(t >> 8);
+    iv[3] = (uint8_t)t;
+    iv[12] = (uint8_t)(now >> 24);
+    iv[13] = (uint8_t)(now >> 16);
+    iv[14] = (uint8_t)(now >> 8);
+    iv[15] = (uint8_t)now;
+  }
+  memset(&auth, 0, sizeof(auth));
+  memset(&body, 0, sizeof(body));
+  memset(&wrap, 0, sizeof(wrap));
+  l2_ber_int(&auth, 0x80, 1);
+  l2_ber_int(&auth, 0x81, (int64_t)(uint32_t)time(NULL));
+  l2_ber_int(&auth, 0x82, -1);
+  if (alg == IEC_SEC_AES_GMAC_128) iec_buf_tlv(&auth, 0x83, iv, 16);
+  l2_ber_int(&auth, 0x84, (int64_t)kid);
+  {
+    size_t at = iec_buf_open(&body, 0xA4);
+    iec_buf_bytes(&body, auth.data, auth.len);
+    iec_buf_close(&body, at);
+  }
+  /* 先占位 MAC，算完再填。 */
+  iec_buf_tlv(&body, 0x85, mac, (size_t)mac_n);
+  {
+    size_t at = iec_buf_open(&wrap, 0xA0);
+    iec_buf_bytes(&wrap, body.data, body.len);
+    iec_buf_close(&wrap, at);
+  }
+  if (!wrap.data || wrap.len > sizeof(ext)) {
+    iec_buf_free(&auth);
+    iec_buf_free(&body);
+    iec_buf_free(&wrap);
+    return IEC_ERR;
+  }
+  memcpy(ext, wrap.data, wrap.len);
+  ext_n = wrap.len;
+  iec_buf_free(&auth);
+  iec_buf_free(&body);
+  iec_buf_free(&wrap);
+  total = *n + ext_n;
+  out = (uint8_t *)realloc(*frame, total);
+  if (!out) return IEC_ERR_NOMEM;
+  *frame = out;
+  *cap = total;
+  memcpy(out + *n, ext, ext_n);
+  r1 = (uint16_t)(((out[off + 4] << 8) | out[off + 5]) & 0x8100);
+  if (r1 & 0x0100) r1 = (uint16_t)((r1 & (uint16_t)~0x0100) | 0x8000); /* 签名帧仿真改走 62351-6 S 位，低 12 位留给扩展长度 */
+  r1 = (uint16_t)(r1 | (ext_n & 0x0fff));
+  out[off + 4] = (uint8_t)(r1 >> 8);
+  out[off + 5] = (uint8_t)r1;
+  if (off < 2) return IEC_ERR;
+  crc = iec_sec_crc16(out + off - 2, 8); /* EtherType 起 8 字节，不含 Reserved2 */
+  out[off + 6] = (uint8_t)(crc >> 8);
+  out[off + 7] = (uint8_t)crc;
+  /* MAC 覆盖 EtherType 到扩展末尾，但不含 MAC 的 TLV。 */
+  {
+    size_t mac_tlv = 2 + (size_t)mac_n;
+    size_t signed_n = (*n - (off - 2)) + ext_n - mac_tlv;
+    uint8_t *mac_at = out + *n + ext_n - mac_n;
+    if (l2_mac(alg, key, kn, iv, out + off - 2, signed_n, mac, (size_t)mac_n) != 0) return IEC_ERR;
+    memcpy(mac_at, mac, (size_t)mac_n);
+  }
+  *n = total;
+  (void)end;
+  (void)dummy;
+  return IEC_OK;
+}
+
+/* 解开扩展并校验 MAC。无扩展返回 0。有扩展但校验失败返回 -1。 */
+int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype) {
+  size_t off = 0, end = 0, ext_n = 0;
+  IecRd rd, body;
+  uint8_t tag, t2;
+  const uint8_t *v, *v2, *mac = NULL, *ivp = NULL;
+  size_t l, l2, mac_n = 0, iv_n = 0;
+  uint32_t kid = 0;
+  int i, saw_auth = 0, alg = 0;
+  uint8_t iv[16], got[32];
+  {
+    int has = iec_sec_l2_ext(frame, len, etype, &off, &end, &ext_n);
+    if (has < 0) return -1;
+    if (has == 0) return 0;
+  }
+  if (iec_sec_l2_hdr_ok(frame, len, etype) < 0) return -1;
+  rd.p = frame + end;
+  rd.n = ext_n;
+  rd.off = 0;
+  if (iec_rd_tlv(&rd, &tag, &v, &l) != 0 || tag != 0xA0 || rd.off != rd.n) return -1;
+  body.p = v;
+  body.n = l;
+  body.off = 0;
+  while (iec_rd_tlv(&body, &t2, &v2, &l2) == 0) {
+    if (t2 == 0xA4) {
+      IecRd a;
+      uint8_t t3;
+      const uint8_t *v3;
+      size_t l3;
+      a.p = v2;
+      a.n = l2;
+      a.off = 0;
+      while (iec_rd_tlv(&a, &t3, &v3, &l3) == 0) {
+        if (t3 == 0x83) {
+          ivp = v3;
+          iv_n = l3;
+        } else if (t3 == 0x84) {
+          if (iec_rd_uint(v3, l3, &kid) != 0) return -1;
+        }
+      }
+      saw_auth = 1;
+    } else if (t2 == 0x85) {
+      mac = v2;
+      mac_n = l2;
+    }
+  }
+  if (!saw_auth || !mac || mac_n < 8) return -1;
+  memset(iv, 0, sizeof(iv));
+  if (ivp && iv_n == 16) memcpy(iv, ivp, 16);
+  l2_lock();
+  for (i = 0; i < IEC_L2_SLOT_MAX; i++) {
+    int try_alg[2];
+    uint8_t *try_key[2];
+    size_t try_kn[2];
+    uint32_t try_id[2];
+    int k;
+    try_alg[0] = g_l2[i].goose_alg;
+    try_key[0] = g_l2[i].goose_key;
+    try_kn[0] = g_l2[i].goose_kn;
+    try_id[0] = g_l2[i].goose_kid;
+    try_alg[1] = g_l2[i].sv_alg;
+    try_key[1] = g_l2[i].sv_key;
+    try_kn[1] = g_l2[i].sv_kn;
+    try_id[1] = g_l2[i].sv_kid;
+    for (k = 0; k < 2; k++) {
+      size_t mac_tlv, signed_n;
+      if (!try_alg[k] || try_id[k] != kid) continue;
+      if (l2_mac_len(try_alg[k]) != (int)mac_n) continue;
+      mac_tlv = 2 + mac_n;
+      if (off < 2) continue;
+      signed_n = (end - (off - 2)) + ext_n - mac_tlv;
+      if (l2_mac(try_alg[k], try_key[k], try_kn[k], iv, frame + off - 2, signed_n, got, mac_n) != 0) continue;
+      if (memcmp(got, mac, mac_n) == 0) {
+        l2_unlock();
+        return 1;
+      }
+    }
+  }
+  l2_unlock();
+  (void)alg;
+  return -1;
+}

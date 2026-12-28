@@ -1745,6 +1745,15 @@ purego.RegisterLibFunc(&fnGooseSetDatset, handle, "iec_goose_set_datset")
 // 已封装：m.GooseSetDatset(i, datset)
 ```
 
+#### `iec_goose_set_sec`
+
+作用：设置 GOOSE 62351-6 密钥；alg 为 0 关闭
+
+```go
+var fnGooseSetSec func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32
+purego.RegisterLibFunc(&fnGooseSetSec, handle, "iec_goose_set_sec")
+```
+
 #### `iec_goose_decode`
 
 作用：解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员
@@ -1920,6 +1929,15 @@ purego.RegisterLibFunc(&fnSv92LeGet, handle, "iec_sv_92le_get")
 // 作用：发布该 SvCB 当前采样队列为一帧以太网
 var fnSvPublish func(unsafe.Pointer, int32) int32
 purego.RegisterLibFunc(&fnSvPublish, handle, "iec_sv_publish")
+```
+
+#### `iec_sv_set_sec`
+
+作用：设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同
+
+```go
+var fnSvSetSec func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32
+purego.RegisterLibFunc(&fnSvSetSec, handle, "iec_sv_set_sec")
 ```
 
 #### `iec_sv_enable`
@@ -2552,6 +2570,15 @@ var fnServerSetTls func(unsafe.Pointer, string, string) int32
 purego.RegisterLibFunc(&fnServerSetTls, handle, "iec_server_set_tls")
 ```
 
+#### `iec_server_set_tls_ca`
+
+作用：双向 TLS：握手时要客户端证书
+
+```go
+var fnServerSetTlsCa func(unsafe.Pointer, string) int32
+purego.RegisterLibFunc(&fnServerSetTlsCa, handle, "iec_server_set_tls_ca")
+```
+
 #### `iec_server_set_password`
 
 作用：设置服务端 ACSE 口令；空串表示不要求认证。最长 255，超长失败，不截断
@@ -2560,6 +2587,15 @@ purego.RegisterLibFunc(&fnServerSetTls, handle, "iec_server_set_tls")
 // 作用：设置服务端 ACSE 口令；空串表示不要求认证
 var fnServerSetPassword func(unsafe.Pointer, string) int32
 purego.RegisterLibFunc(&fnServerSetPassword, handle, "iec_server_set_password")
+```
+
+#### `iec_server_set_acse_cert`
+
+作用：IEC 62351-4：服务端 ACSE 证书
+
+```go
+var fnServerSetAcseCert func(unsafe.Pointer, string, string, string) int32
+purego.RegisterLibFunc(&fnServerSetAcseCert, handle, "iec_server_set_acse_cert")
 ```
 
 #### `iec_server_set_osi`
@@ -2634,6 +2670,15 @@ var fnClientSetPassword func(unsafe.Pointer, string) int32
 purego.RegisterLibFunc(&fnClientSetPassword, handle, "iec_client_set_password")
 ```
 
+#### `iec_client_set_acse_cert`
+
+作用：IEC 62351-4：客户端 ACSE 证书
+
+```go
+var fnClientSetAcseCert func(unsafe.Pointer, string, string, string) int32
+purego.RegisterLibFunc(&fnClientSetAcseCert, handle, "iec_client_set_acse_cert")
+```
+
 #### `iec_client_set_osi`
 
 作用：设置传输层/会话层/表示层选择子和对象标题
@@ -2682,6 +2727,15 @@ purego.RegisterLibFunc(&fnClientConnect, handle, "iec_client_connect")
 // 作用：先做加密握手再完成关联
 var fnClientConnectTls func(unsafe.Pointer, string, uint16, int32, string) int32
 purego.RegisterLibFunc(&fnClientConnectTls, handle, "iec_client_connect_tls")
+```
+
+#### `iec_client_set_tls`
+
+作用：设置客户端证书，随后 connect_tls 送给对端
+
+```go
+var fnClientSetTls func(unsafe.Pointer, string, string) int32
+purego.RegisterLibFunc(&fnClientSetTls, handle, "iec_client_set_tls")
 ```
 
 #### `iec_client_max_pdu`

@@ -1913,6 +1913,16 @@ static extern int iec_goose_set_datset(IntPtr model, int index, string datset);
 Native.iec_goose_set_datset(model.Handle, i, datset);
 ```
 
+#### `iec_goose_set_sec`
+
+作用：设置 GOOSE 62351-6 密钥；alg 为 0 关闭
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_goose_set_sec(IntPtr model, int alg, byte[] key, UIntPtr key_n, uint key_id);
+iec_goose_set_sec(model.Handle, alg, key, key_n, key_id);
+```
+
 #### `iec_goose_decode`
 
 作用：解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员
@@ -2101,6 +2111,16 @@ iec_sv_92le_get(sample, n, ch, amp, q);
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
 static extern int iec_sv_publish(IntPtr model, int index);
 iec_sv_publish(model.Handle, index);
+```
+
+#### `iec_sv_set_sec`
+
+作用：设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_sv_set_sec(IntPtr model, int alg, byte[] key, UIntPtr key_n, uint key_id);
+iec_sv_set_sec(model.Handle, alg, key, key_n, key_id);
 ```
 
 #### `iec_sv_enable`
@@ -2769,6 +2789,16 @@ static extern int iec_server_set_tls(IntPtr server, string cert_file, string key
 iec_server_set_tls(s, cert_file, key_file);
 ```
 
+#### `iec_server_set_tls_ca`
+
+作用：双向 TLS：握手时要客户端证书
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+static extern int iec_server_set_tls_ca(IntPtr server, string ca_file);
+iec_server_set_tls_ca(s, ca_file);
+```
+
 #### `iec_server_set_password`
 
 作用：设置服务端 ACSE 口令；空串表示不要求认证。最长 255，超长失败，不截断
@@ -2778,6 +2808,16 @@ iec_server_set_tls(s, cert_file, key_file);
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
 static extern int iec_server_set_password(IntPtr server, string password);
 iec_server_set_password(s, password);
+```
+
+#### `iec_server_set_acse_cert`
+
+作用：IEC 62351-4：服务端 ACSE 证书
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+static extern int iec_server_set_acse_cert(IntPtr server, string cert_file, string key_file, string ca_file);
+iec_server_set_acse_cert(s, cert_file, key_file, ca_file);
 ```
 
 #### `iec_server_set_osi`
@@ -2862,6 +2902,16 @@ static extern int iec_client_set_password(IntPtr client, string password);
 iec_client_set_password(c, password);
 ```
 
+#### `iec_client_set_acse_cert`
+
+作用：IEC 62351-4：客户端 ACSE 证书
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+static extern int iec_client_set_acse_cert(IntPtr client, string cert_file, string key_file, string ca_file);
+iec_client_set_acse_cert(c, cert_file, key_file, ca_file);
+```
+
 #### `iec_client_set_osi`
 
 作用：设置传输层/会话层/表示层选择子和对象标题
@@ -2918,6 +2968,16 @@ Native.iec_client_connect(c, host, port, timeoutMs);
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
 static extern int iec_client_connect_tls(IntPtr client, string host, ushort port, int timeout_ms, string ca_file);
 iec_client_connect_tls(c, "127.0.0.1", port, timeout_ms, ca_file);
+```
+
+#### `iec_client_set_tls`
+
+作用：设置客户端证书，随后 connect_tls 送给对端
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+static extern int iec_client_set_tls(IntPtr client, string cert_file, string key_file);
+iec_client_set_tls(c, cert_file, key_file);
 ```
 
 #### `iec_client_max_pdu`

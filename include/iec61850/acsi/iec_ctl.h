@@ -69,16 +69,16 @@ enum {
 /* 7-2 Ed2 服务跟踪 serviceType。SCL 里 CTS/STS 等用 FC=SR，本库不写死 LTRK 类。 */
 enum {
   IEC_TRK_NONE = 0,        /* 尚未记过服务 */
-  IEC_TRK_SELECT = 1,      /* Select / SelectWithValue */
-  IEC_TRK_OPERATE = 2,     /* Operate */
+  IEC_TRK_SELECT = 1,      /* 选择 / 带值选择。 */
+  IEC_TRK_OPERATE = 2,     /* 执行 Operate。 */
   IEC_TRK_CANCEL = 3,      /* 控制 Cancel */
-  IEC_TRK_TIME_OPERATE = 4, /* TimeActivatedOperate */
+  IEC_TRK_TIME_OPERATE = 4, /* 定时激活执行。 */
   IEC_TRK_SG_ACT = 10,     /* 激活定值组 */
   IEC_TRK_SG_EDIT = 11,    /* 选择编辑组 */
   IEC_TRK_SG_CNF = 12,     /* 确认编辑组 */
   IEC_TRK_RPT = 20,        /* 报告使能变化 */
-  IEC_TRK_GOOSE = 30,      /* GoEna */
-  IEC_TRK_SV = 40          /* SvEna */
+  IEC_TRK_GOOSE = 30,      /* GOOSE 使能 GoEna。 */
+  IEC_TRK_SV = 40          /* 采样值使能 SvEna。 */
 };
 
 /* 解开 8-1 LastApplError / CommandTermination 信息报告。 */
@@ -89,9 +89,9 @@ typedef struct IecCtlNote {
   int last_appl;         /* 非 0：LastApplError；0：CommandTermination */
   int error;             /* LastApplError.Error，结束成功为 0 */
   int or_cat;            /* origin.orCat，见 IEC_ORCAT_* */
-  uint8_t or_ident[64];  /* origin.orIdent */
+  uint8_t or_ident[64];  /* origin.orIdent：命令来源标识 origin.orIdent，八位组。 */
   int or_len;            /* orIdent 有效字节数 */
-  uint8_t ctl_num;       /* ctlNum */
+  uint8_t ctl_num;       /* ctlNum：控制序号 ctlNum。 */
   int add_cause;         /* AddCause，见 IEC_CAUSE_* */
 } IecCtlNote;
 
