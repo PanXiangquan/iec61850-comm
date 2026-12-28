@@ -23,6 +23,8 @@ wrappers/java/out/
 Thumbs.db
 Desktop.ini
 .DS_Store
+__pycache__/
+*.pyc
 compile_commands.json
 CMakeUserPresets.json
 CMakeCache.txt
