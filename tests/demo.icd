@@ -1,0 +1,396 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SCL xmlns="http://www.iec.ch/61850/2003/SCL" version="2007" revision="B" release="4">
+  <Header id="DEMO" version="1" revision="A" toolID="iec61850"/>
+  <IED name="DEMO" manufacturer="iec61850" type="libiec61850" configVersion="1">
+    <AccessPoint name="S1">
+      <Server>
+        <Authentication none="true"/>
+        <LDevice inst="LD0">
+          <LN0 lnClass="LLN0" inst="" lnType="LLN0_T">
+            <DataSet name="dsMeas">
+              <FCDA ldInst="LD0" prefix="" lnClass="GGIO" lnInst="1" doName="Ind1" daName="stVal" fc="ST"/>
+              <FCDA ldInst="LD0" prefix="" lnClass="GGIO" lnInst="1" doName="AnIn1" daName="mag.f" fc="MX"/>
+            </DataSet>
+            <ReportControl name="urcb" datSet="dsMeas" buffered="false" bufTime="0" intgPd="0" confRev="1">
+              <TrgOps dchg="true" qchg="true" period="false"/>
+              <OptFields seqNum="true" timeStamp="true" dataSet="true" reasonCode="true"/>
+              <RptEnabled max="2"/>
+            </ReportControl>
+            <ReportControl name="brcb" datSet="dsMeas" buffered="true" bufTime="0" intgPd="0" confRev="1">
+              <TrgOps dchg="true" qchg="true"/>
+              <OptFields seqNum="true" timeStamp="true" reasonCode="true" dataSet="true" entryID="true"/>
+              <RptEnabled max="2"/>
+            </ReportControl>
+            <ReportControl name="seg" datSet="dsMeas" buffered="false" bufTime="0" intgPd="0" confRev="1">
+              <TrgOps dchg="true"/>
+              <OptFields seqNum="true" timeStamp="true" reasonCode="true" dataSet="true" segmentation="true"/>
+              <RptEnabled max="1"/>
+            </ReportControl>
+            <GSEControl name="gcb" datSet="dsMeas" confRev="1" appID="DEMO/LLN0.gcb"/>
+            <SampledValueControl name="svcb" datSet="dsMeas" smvID="DEMO/LLN0.svcb" smpRate="80" nofASDU="1" confRev="1">
+              <SmvOpts refreshTime="true" sampleRate="true" dataSet="true" sampleMode="true"/>
+            </SampledValueControl>
+            <SampledValueControl name="usvcb" datSet="dsMeas" smvID="DEMO/LLN0.usvcb" smpRate="80" nofASDU="1" confRev="1" multicast="false">
+              <SmvOpts refreshTime="true" sampleRate="true" dataSet="true" sampleMode="true"/>
+            </SampledValueControl>
+            <LogControl name="lcb" datSet="dsMeas" logName="LLN0" logEna="true">
+              <TrgOps dchg="true" qchg="true"/>
+            </LogControl>
+            <SettingControl numOfSGs="2" actSG="1"/>
+          </LN0>
+          <LN lnClass="GGIO" inst="1" prefix="" lnType="GGIO_T">
+            <DOI name="AnIn1">
+              <SDI name="mag">
+                <DAI name="f"><Val>0.25</Val></DAI>
+              </SDI>
+            </DOI>
+            <Inputs>
+              <ExtRef iedName="DEMO" ldInst="LD0" prefix="" lnClass="GGIO" lnInst="1" doName="Ind1" daName="stVal"
+                      intAddr="DEMOLD0/GGIO1.Ind2.stVal" serviceType="GOOSE" srcCBName="gcb"/>
+            </Inputs>
+          </LN>
+          <LN lnClass="LGOS" inst="1" prefix="" lnType="LGOS_T"/>
+          <LN lnClass="LSVS" inst="1" prefix="" lnType="LSVS_T"/>
+          <LN lnClass="CSWI" inst="1" prefix="" lnType="CSWI_T">
+            <DOI name="Pos">
+              <DAI name="ctlModel"><Val>1</Val></DAI>
+            </DOI>
+          </LN>
+        </LDevice>
+      </Server>
+    </AccessPoint>
+  </IED>
+  <DataTypeTemplates>
+    <LNodeType id="LLN0_T" lnClass="LLN0">
+      <DO name="Mod" type="INC_T"/>
+      <DO name="Beh" type="INS_T"/>
+      <DO name="Health" type="INS_T"/>
+      <DO name="Loc" type="SPS_T"/>
+      <DO name="SetA" type="SPG_T"/>
+      <DO name="SetI" type="ING_T"/>
+      <DO name="SetF" type="ASG_T"/>
+      <DO name="SetS" type="STG_T"/>
+      <DO name="SetU" type="INGU_T"/>
+      <DO name="SetI64" type="ING64SG_T"/>
+      <DO name="SetI128" type="ING128SG_T"/>
+      <DO name="SetU128" type="INGU128SG_T"/>
+      <DO name="SetU64" type="INGU64SG_T"/>
+      <DO name="SetF64" type="ASG64_T"/>
+      <DO name="SetUs" type="VSGSG_T"/>
+      <DO name="SetT" type="TSG_T"/>
+      <DO name="SetB" type="OSG_T"/>
+      <DO name="SetChk" type="CHKSG_T"/>
+      <DO name="SetBits" type="BITSSG_T"/>
+      <DO name="SpcTrk" type="CTS_T"/>
+      <DO name="Sim" type="SPS_T"/>
+    </LNodeType>
+    <LNodeType id="LGOS_T" lnClass="LGOS">
+      <DO name="GoCBRef" type="ORG_T"/>
+      <DO name="St" type="SPS_T"/>
+      <DO name="SimSt" type="SPS_T"/>
+      <DO name="LastStNum" type="INS_T"/>
+      <DO name="ConfRevNum" type="INS_T"/>
+    </LNodeType>
+    <LNodeType id="LSVS_T" lnClass="LSVS">
+      <DO name="SvCBRef" type="ORG_T"/>
+      <DO name="St" type="SPS_T"/>
+      <DO name="SimSt" type="SPS_T"/>
+      <DO name="ConfRevNum" type="INS_T"/>
+    </LNodeType>
+    <LNodeType id="GGIO_T" lnClass="GGIO">
+      <DO name="Ind1" type="SPS_T"/>
+      <DO name="Ind2" type="SPS_T"/>
+      <DO name="AnIn1" type="MV_T"/>
+      <DO name="AnIn2" type="HMV_T"/>
+      <DO name="AnIn3" type="MV64_T"/>
+      <DO name="NamU" type="VUD_T"/>
+      <DO name="Int64" type="ING64_T"/>
+      <DO name="Int128" type="ING128_T"/>
+      <DO name="UInt64" type="INGU64_T"/>
+      <DO name="UInt128" type="INGU128_T"/>
+      <DO name="UInt32" type="INGU32SP_T"/>
+      <DO name="Int8" type="ING8_T"/>
+      <DO name="UInt8" type="INGU8_T"/>
+      <DO name="Int24" type="ING24_T"/>
+      <DO name="UInt24" type="INGU24_T"/>
+      <DO name="Int16" type="ING16_T"/>
+      <DO name="UInt16" type="INGU16_T"/>
+      <DO name="Nam32" type="VSG32_T"/>
+      <DO name="Obj" type="OBJR_T"/>
+      <DO name="Cur" type="CUR_T"/>
+      <DO name="Ent" type="ENT_T"/>
+      <DO name="Bin" type="O8_T"/>
+      <DO name="Ts" type="TS_T"/>
+      <DO name="Cnt64" type="INS64_T"/>
+      <DO name="CntU64" type="INS64U_T"/>
+      <DO name="Oid" type="OS_T"/>
+      <DO name="NamUs" type="VSS_T"/>
+      <DO name="Tap" type="TCMDSP_T"/>
+      <DO name="Bits" type="BITS_T"/>
+    </LNodeType>
+    <LNodeType id="CSWI_T" lnClass="CSWI">
+      <DO name="Pos" type="DPC_T"/>
+    </LNodeType>
+    <DOType id="SPS_T" cdc="SPS">
+      <DA name="stVal" fc="ST" bType="BOOLEAN"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+      <DA name="blkEna" fc="BL" bType="BOOLEAN"/>
+    </DOType>
+    <DOType id="HMV_T" cdc="MV">
+      <DA name="cVal" fc="MX" bType="FLOAT32" count="4"/>
+      <DA name="mod" fc="ST" bType="Enum" type="Mod"/>
+    </DOType>
+    <DOType id="MV64_T" cdc="MV">
+      <DA name="mag" fc="MX" bType="FLOAT64"/>
+    </DOType>
+    <DOType id="MV_T" cdc="MV">
+      <DA name="mag" fc="MX" bType="Struct" type="AnalogueValue"/>
+      <DA name="q" fc="MX" bType="Quality"/>
+      <DA name="t" fc="MX" bType="Timestamp"/>
+    </DOType>
+    <DAType id="AnalogueValue">
+      <BDA name="f" bType="FLOAT32"/>
+    </DAType>
+    <DOType id="INC_T" cdc="INC">
+      <DA name="stVal" fc="ST" bType="INT32"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+      <DA name="ctlModel" fc="CF" bType="INT32"/>
+      <DA name="Oper" fc="CO" bType="Struct" type="OperInt"/>
+    </DOType>
+    <DOType id="CTS_T" cdc="CTS">
+      <DA name="objRef" fc="SR" bType="VisString129"/>
+      <DA name="serviceType" fc="SR" bType="INT32"/>
+      <DA name="errorCode" fc="SR" bType="INT32"/>
+      <DA name="t" fc="SR" bType="Timestamp"/>
+      <DA name="respAddCause" fc="SR" bType="INT32"/>
+      <DA name="ctlNum" fc="SR" bType="INT8U"/>
+      <DA name="orIdent" fc="SR" bType="Octet64"/>
+      <DA name="orCat" fc="SR" bType="Enum" type="orCategory"/>
+      <DA name="Test" fc="SR" bType="BOOLEAN"/>
+      <DA name="Check" fc="SR" bType="Check"/>
+      <DA name="ctlVal" fc="SR" bType="BOOLEAN"/>
+    </DOType>
+    <DOType id="ORG_T" cdc="ORG">
+      <DA name="setSrcRef" fc="SP" bType="VisString129"/>
+    </DOType>
+    <DOType id="INS_T" cdc="INS">
+      <DA name="stVal" fc="ST" bType="INT32"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+    </DOType>
+    <DOType id="SPG_T" cdc="SPG">
+      <DA name="setVal" fc="SG" bType="BOOLEAN"/>
+    </DOType>
+    <DOType id="ING_T" cdc="ING">
+      <DA name="setVal" fc="SG" bType="INT32"/>
+    </DOType>
+    <DOType id="INGU_T" cdc="ING">
+      <DA name="setVal" fc="SG" bType="INT32U"/>
+    </DOType>
+    <DOType id="ASG_T" cdc="ASG">
+      <DA name="setVal" fc="SG" bType="FLOAT32"/>
+    </DOType>
+    <DOType id="ASG64_T" cdc="ASG">
+      <DA name="setVal" fc="SG" bType="FLOAT64"/>
+    </DOType>
+    <DOType id="STG_T" cdc="STG">
+      <DA name="setVal" fc="SG" bType="VisString64"/>
+    </DOType>
+    <DOType id="VSGSG_T" cdc="VSG">
+      <DA name="setVal" fc="SG" bType="Unicode255"/>
+    </DOType>
+    <DOType id="TSG_T" cdc="TSG">
+      <DA name="setVal" fc="SG" bType="Timestamp"/>
+    </DOType>
+    <DOType id="OSG_T" cdc="OSG">
+      <DA name="setVal" fc="SG" bType="Octet8"/>
+    </DOType>
+    <DOType id="CHKSG_T" cdc="SPG">
+      <DA name="setVal" fc="SG" bType="Check"/>
+    </DOType>
+    <DOType id="VUD_T" cdc="VSG">
+      <DA name="setVal" fc="SP" bType="Unicode255"/>
+    </DOType>
+    <DOType id="ING64_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT64"/>
+    </DOType>
+    <DOType id="ING128_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT128"/>
+    </DOType>
+    <DOType id="ING64SG_T" cdc="ING">
+      <DA name="setVal" fc="SG" bType="INT64"/>
+    </DOType>
+    <DOType id="ING128SG_T" cdc="ING">
+      <DA name="setVal" fc="SG" bType="INT128"/>
+    </DOType>
+    <DOType id="INGU128SG_T" cdc="ING">
+      <DA name="setVal" fc="SG" bType="INT128U"/>
+    </DOType>
+    <DOType id="INGU64SG_T" cdc="ING">
+      <DA name="setVal" fc="SG" bType="INT64U"/>
+    </DOType>
+    <DOType id="INGU64_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT64U"/>
+    </DOType>
+    <DOType id="INGU128_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT128U"/>
+    </DOType>
+    <DOType id="INGU32SP_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT32U"/>
+    </DOType>
+    <DOType id="ING8_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT8"/>
+    </DOType>
+    <DOType id="INGU8_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT8U"/>
+    </DOType>
+    <DOType id="ING24_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT24"/>
+    </DOType>
+    <DOType id="INGU24_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT24U"/>
+    </DOType>
+    <DOType id="ING16_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT16"/>
+    </DOType>
+    <DOType id="INGU16_T" cdc="ING">
+      <DA name="setVal" fc="SP" bType="INT16U"/>
+    </DOType>
+    <DOType id="VSG32_T" cdc="VSG">
+      <DA name="setVal" fc="SP" bType="VisString32"/>
+    </DOType>
+    <DOType id="OBJR_T" cdc="ORG">
+      <DA name="setSrcRef" fc="SP" bType="ObjRef"/>
+    </DOType>
+    <DOType id="CUR_T" cdc="VSG">
+      <DA name="setVal" fc="SP" bType="Currency"/>
+    </DOType>
+    <DOType id="ENT_T" cdc="VSG">
+      <DA name="setVal" fc="SP" bType="EntryTime"/>
+    </DOType>
+    <DOType id="O8_T" cdc="VSG">
+      <DA name="setVal" fc="SP" bType="Octet8"/>
+    </DOType>
+    <DOType id="TS_T" cdc="SPS">
+      <DA name="stVal" fc="ST" bType="Timestamp"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+    </DOType>
+    <DOType id="INS64_T" cdc="INS">
+      <DA name="stVal" fc="ST" bType="INT64"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+    </DOType>
+    <DOType id="INS64U_T" cdc="INS">
+      <DA name="stVal" fc="ST" bType="INT64U"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+    </DOType>
+    <DOType id="OS_T" cdc="SPS">
+      <DA name="stVal" fc="ST" bType="Octet8"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+    </DOType>
+    <DOType id="VSS_T" cdc="VSS">
+      <DA name="stVal" fc="ST" bType="Unicode255"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+    </DOType>
+    <DOType id="TCMDSP_T" cdc="BSC">
+      <DA name="setVal" fc="SP" bType="Tcmd"/>
+    </DOType>
+    <DOType id="BITS_T" cdc="INS">
+      <DA name="stVal" fc="ST" bType="BitString" count="40"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+    </DOType>
+    <DOType id="BITSSG_T" cdc="ING">
+      <DA name="setVal" fc="SG" bType="BitString" count="40"/>
+    </DOType>
+    <DOType id="DPC_T" cdc="DPC">
+      <DA name="stVal" fc="ST" bType="Dbpos"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+      <DA name="ctlModel" fc="CF" bType="INT32"/>
+      <DA name="SBO" fc="CO" bType="VisString129"/>
+      <DA name="SBOw" fc="CO" bType="Struct" type="OperBool"/>
+      <DA name="Oper" fc="CO" bType="Struct" type="OperBool"/>
+      <DA name="Cancel" fc="CO" bType="Struct" type="OperBool"/>
+    </DOType>
+    <DAType id="Originator">
+      <BDA name="orCat" bType="Enum" type="orCategory"/>
+      <BDA name="orIdent" bType="Octet64"/>
+    </DAType>
+    <DAType id="OperInt">
+      <BDA name="ctlVal" bType="INT32"/>
+      <BDA name="origin" bType="Struct" type="Originator"/>
+      <BDA name="ctlNum" bType="INT8U"/>
+      <BDA name="T" bType="Timestamp"/>
+      <BDA name="Test" bType="BOOLEAN"/>
+      <BDA name="Check" bType="Check"/>
+    </DAType>
+    <DAType id="OperBool">
+      <BDA name="ctlVal" bType="BOOLEAN"/>
+      <BDA name="origin" bType="Struct" type="Originator"/>
+      <BDA name="ctlNum" bType="INT8U"/>
+      <BDA name="T" bType="Timestamp"/>
+      <BDA name="Test" bType="BOOLEAN"/>
+      <BDA name="Check" bType="Check"/>
+      <BDA name="operTm" bType="Timestamp"/>
+    </DAType>
+    <EnumType id="Mod">
+      <EnumVal ord="1">on</EnumVal>
+      <EnumVal ord="2">blocked</EnumVal>
+      <EnumVal ord="3">test</EnumVal>
+      <EnumVal ord="4">test/blocked</EnumVal>
+      <EnumVal ord="5">off</EnumVal>
+    </EnumType>
+    <EnumType id="orCategory">
+      <EnumVal ord="0">not-supported</EnumVal>
+      <EnumVal ord="1">bay-control</EnumVal>
+      <EnumVal ord="2">station-control</EnumVal>
+      <EnumVal ord="3">remote-control</EnumVal>
+      <EnumVal ord="4">automatic-bay</EnumVal>
+      <EnumVal ord="5">automatic-station</EnumVal>
+      <EnumVal ord="6">automatic-remote</EnumVal>
+      <EnumVal ord="7">maintenance</EnumVal>
+      <EnumVal ord="8">process</EnumVal>
+    </EnumType>
+  </DataTypeTemplates>
+  <Communication>
+    <SubNetwork name="StationBus">
+      <ConnectedAP iedName="DEMO" apName="S1">
+        <Address>
+          <P type="OSI-TSEL">0001</P>
+          <P type="OSI-SSEL">0001</P>
+          <P type="OSI-PSEL">00000001</P>
+          <P type="OSI-AP-Title">1,3,9999,23</P>
+          <P type="OSI-AE-Qualifier">12</P>
+          <P type="OSI-AP-Invoke">0</P>
+          <P type="IP">192.168.1.10</P>
+          <P type="IP-SUBNET">255.255.255.0</P>
+          <P type="IP-GATEWAY">192.168.1.1</P>
+          <P type="MMS-Port">102</P>
+        </Address>
+        <GSE ldInst="LD0" cbName="gcb">
+          <Address>
+            <P type="MAC-Address">01-0C-CD-01-00-10</P>
+            <P type="APPID">1001</P>
+            <P type="VLAN-ID">001</P>
+            <P type="VLAN-PRIORITY">4</P>
+          </Address>
+        </GSE>
+        <SMV ldInst="LD0" cbName="svcb">
+          <Address>
+            <P type="MAC-Address">01-0C-CD-04-00-10</P>
+            <P type="APPID">4001</P>
+            <P type="VLAN-ID">001</P>
+            <P type="VLAN-PRIORITY">4</P>
+          </Address>
+        </SMV>
+      </ConnectedAP>
+    </SubNetwork>
+  </Communication>
+</SCL>
