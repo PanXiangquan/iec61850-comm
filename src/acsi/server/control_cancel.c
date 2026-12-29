@@ -70,6 +70,12 @@ int iec_control_cancel_cmd(IecModel *model, const char *ref, const IecCtlCmd *cm
                    IEC_CAUSE_INCONSISTENT_PARAMETERS, cmd, add_cause);
     }
 
+  if (c->state != 1 && !c->timed && !c->oper_wait)
+    {
+      iec_model_unlock(model);
+      return trk_ret(model, ref, IEC_TRK_CANCEL, IEC_ERR_STATE, IEC_CAUSE_OBJECT_NOT_SELECTED, cmd, add_cause);
+    } /* 未选择、也没有挂起执行时不能 Cancel */
+
   memset(&aborted, 0, sizeof(aborted));
   if (c->timed) {
     aborted = c->pending;
@@ -133,6 +139,12 @@ int iec_control_cancel(IecModel *model, const char *ref, uint32_t client_id, int
       iec_model_unlock(model);
       return trk_ret(model, ref, IEC_TRK_CANCEL, IEC_ERR_STATE, IEC_CAUSE_LOCKED_BY_OTHER_CLIENT, NULL, add_cause);
     }
+
+  if (c->state != 1 && !c->timed && !c->oper_wait)
+    {
+      iec_model_unlock(model);
+      return trk_ret(model, ref, IEC_TRK_CANCEL, IEC_ERR_STATE, IEC_CAUSE_OBJECT_NOT_SELECTED, NULL, add_cause);
+    } /* 未选择、也没有挂起执行时不能 Cancel */
 
   memset(&aborted, 0, sizeof(aborted));
   if (c->timed) {

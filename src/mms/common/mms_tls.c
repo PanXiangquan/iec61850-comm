@@ -117,7 +117,7 @@ static HCERTSTORE load_pem_store(const char *path) {
   HCERTSTORE store;
   char *p, *end;
   if (!path || !path[0]) return NULL;
-  fp = fopen(path, "rb");
+  fp = iec_fopen(path, "rb");
   if (!fp) return NULL;
   if (fseek(fp, 0, SEEK_END) != 0) {
     fclose(fp);
@@ -454,7 +454,7 @@ static char *read_all(const char *path, long *sz_out) {
   char *buf;
   long sz;
   if (!path || !path[0]) return NULL;
-  fp = fopen(path, "rb");
+  fp = iec_fopen(path, "rb");
   if (!fp) return NULL;
   if (fseek(fp, 0, SEEK_END) != 0) {
     fclose(fp);
@@ -542,7 +542,7 @@ static int rsa_pkcs1(const BYTE *in, DWORD in_n, BYTE *out, DWORD *out_n) {
 static int file_exists(const char *path) {
   FILE *fp;
   if (!path || !path[0]) return 0;
-  fp = fopen(path, "rb");
+  fp = iec_fopen(path, "rb");
   if (!fp) return 0;
   fclose(fp);
   return 1;

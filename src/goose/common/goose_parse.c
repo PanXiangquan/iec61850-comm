@@ -31,12 +31,6 @@ static int goid_taken(const IecModel *model, const IecGse *self, const char *id)
   return 0;
 }
 
-/* 8-1 GOOSE PDU 标签：0x80～0x8A、allData 0xAB；PDU 内 security [12] 跳过。62351-6 在以太网扩展里校验。 */
-static int goose_tag_ok(uint8_t tag) {
-  return (tag >= IEC_GOOSE_GOCBREF && tag <= IEC_GOOSE_NUMDAT) || tag == IEC_GOOSE_ALLDATA || tag == 0x8C ||
-         tag == 0xAC;
-}
-
 /* allData 成员必须是 MMS Data。ENUMERATED 0x0A 也收下。 */
 static int goose_data_tag(uint8_t tag) {
   return tag == IEC_MMS_DATA_BOOL || tag == IEC_MMS_DATA_BITSTR || tag == IEC_MMS_DATA_INT ||
@@ -44,6 +38,21 @@ static int goose_data_tag(uint8_t tag) {
          tag == IEC_MMS_DATA_VIS || tag == IEC_MMS_DATA_UTF8 || tag == IEC_MMS_DATA_UTC ||
          tag == IEC_MMS_DATA_BTIME || tag == IEC_MMS_DATA_ARRAY || tag == IEC_MMS_DATA_STRUCT ||
          tag == IEC_ASN_ENUMERATED;
+}
+
+/* 加密 GOOSE 帧解密到副本。无加密时 *use 仍指向原帧。hold 由调用方释放。 */
+static int goose_open(const uint8_t *frame, size_t len, uint8_t **hold, const uint8_t **use, size_t *use_n) {
+  int rc;
+  if (!hold || !use || !use_n) return IEC_ERR_PARSE;
+  *hold = NULL;
+  rc = iec_sec_l2_plain(frame, len, IEC_ETH_GOOSE, hold, use_n);
+  if (rc < 0) return IEC_ERR_PARSE;
+  if (rc > 0) *use = *hold;
+  else {
+    *use = frame;
+    *use_n = len;
+  }
+  return IEC_OK;
 }
 
 /* 解开以太网头后定位 GOOSE PDU 内容。

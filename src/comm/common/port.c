@@ -377,7 +377,7 @@ IEC_API const char *iec_comm_profiles(void) {
   return "8-1 MMS：TCP/IPv4、TCP/IPv6、可选 TLS（IEC 62351-3，TPKT 外层）。"
          "站内 GOOSE：以太网 0x88B8（SCL 的 MAC/VLAN-ID/VLAN-PRIORITY/APPID）。"
          "采样值：以太网 0x88BA（同上）。"
-         "可选 IEC 62351-4 ACSE 证书与 IEC 62351-6 GOOSE/SV 签名。"
+         "可选 IEC 62351-4 ACSE 证书与 IEC 62351-6 GOOSE/SV 签名和 APDU 加密。"
          "本库不做：R-GOOSE/R-SMV、IEC 61850-8-2、IEC 60870-5-104、SNTP、ISO 8473/CLNP、X.25。";
 }
 
@@ -466,6 +466,24 @@ void iec_lock_leave(void *lk) {
 #else
   pthread_mutex_unlock((pthread_mutex_t *)lk);
 #endif
+}
+
+/* 打开调用方路径。Windows 上 Java/Go 传入 UTF-8，C# 传入 ANSI；先试 UTF-8 宽字符，失败再 fopen。 */
+FILE *iec_fopen(const char *path, const char *mode) {
+  if (!path || !mode) return NULL;
+#ifdef _WIN32
+  {
+    wchar_t wpath[IEC_PATH_MAX];
+    wchar_t wmode[16];
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wpath, IEC_PATH_MAX);
+    int m = MultiByteToWideChar(CP_UTF8, 0, mode, -1, wmode, 16);
+    if (n > 0 && m > 0) {
+      FILE *f = _wfopen(wpath, wmode);
+      if (f) return f;
+    }
+  }
+#endif
+  return fopen(path, mode);
 }
 
 /* 模型递归锁。 */

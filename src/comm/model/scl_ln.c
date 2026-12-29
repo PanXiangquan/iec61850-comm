@@ -491,7 +491,7 @@ static int add_gse(IecModel *m, IecLd *ld, IecNode *ln, XmlEl *g) {
     if (se && se[0] && strcmp(se, "None") != 0 && strcmp(se, "Signature") != 0 &&
         strcmp(se, "SignatureAndEncryption") != 0)
       return IEC_ERR_PARSE; /* securityEnable 只能是 None / Signature / SignatureAndEncryption */
-    /* 层 2 不加密；签名由 iec_goose_set_sec 打开 */
+    /* 签名和 APDU 加密由 iec_goose_set_sec 打开 */
   }
   {
     const char *typ = attr(g, "type");
@@ -561,7 +561,7 @@ static int add_sv(IecModel *m, IecLd *ld, IecNode *ln, XmlEl *g) {
     if (se && se[0] && strcmp(se, "None") != 0 && strcmp(se, "Signature") != 0 &&
         strcmp(se, "SignatureAndEncryption") != 0)
       return IEC_ERR_PARSE; /* securityEnable 只能是 None / Signature / SignatureAndEncryption */
-    /* 层 2 不加密；签名由 iec_sv_set_sec 打开 */
+    /* 签名和 APDU 加密由 iec_sv_set_sec 打开 */
   }
   {
     uint32_t rate = 0;

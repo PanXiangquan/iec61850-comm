@@ -68,7 +68,7 @@
 | MMS / ACSE 证书（IEC 62351-4） | 可选。`iec_server_set_acse_cert` / `iec_client_set_acse_cert` |
 | 站内 GOOSE 以太网 `0x88B8` | 有。MAC/VLAN/APPID 来自 SCL |
 | 采样值以太网 `0x88BA` | 有 |
-| GOOSE/SV 签名（IEC 62351-6） | 可选。`iec_goose_set_sec` / `iec_sv_set_sec` |
+| GOOSE/SV 签名与 APDU 加密（IEC 62351-6） | 可选。`iec_goose_set_sec` / `iec_sv_set_sec` |
 | R-GOOSE / R-SMV、8-2、104、SNTP、CLNP/X.25 | 不做 |
 
 ---
@@ -202,7 +202,7 @@ int main(void) {
 
 ## 各语言如何调用
 
-公开函数全在 C：[`include/iec61850/iec61850.h`](include/iec61850/iec61850.h) 每一个 `IEC_API`（参数表见 [公开接口](docs/api-index.md#公开接口605-个)）。C++ / C# / Go / Java **只加载同一份动态库**，不重写 MMS。薄封装没包到的符号：按该语言文档里「加符号」的办法声明同一个 `iec_*`，**不要自己实现协议**。
+公开函数全在 C：[`include/iec61850/iec61850.h`](include/iec61850/iec61850.h) 每一个 `IEC_API`（参数表见 [公开接口](docs/api-index.md#公开接口605-个)）。C++ / C# / Go / Java **只加载同一份动态库**，不重写 MMS。C#、Go、Java 封装已绑定全部 605 个公开接口，直接调同一个 `iec_*`，**不要自己实现协议**。
 
 <h3 id="这么多接口怎么选">按任务选接口</h3>
 
@@ -362,5 +362,5 @@ C 最短路径：`iec_model_create` → `iec_model_load_file` → `iec_model_fin
 - 与第三方栈的互操作证书、IEC 61850-10 实验室程序。`ctest` 只覆盖本库对本库、对照 7-2/8-1 语义。
 - 双网切换策略、虚端子 CRC（不是 8-1 报文字段）。
 - IEC 61850-8-2、IEC 60870-5-104、R-GOOSE/R-SMV、SNTP、网卡抓包、SQLite、HTTP/JSON、从 SCD 生成 C：换传输或演示胶水，不进本库。
-- IEC 62351-3 的 MMS TLS 已作为可选项接入（Windows Schannel / 可选 OpenSSL），不捆绑 mbedtls。站内 GOOSE/SV 组播仍不走 TLS。IEC 62351-4 ACSE 证书和 IEC 62351-6 GOOSE/SV 签名是可选项，由调用方配置证书和密钥。
+- IEC 62351-3 的 MMS TLS 已作为可选项接入（Windows Schannel / 可选 OpenSSL），不捆绑 mbedtls。站内 GOOSE/SV 组播仍不走 TLS。IEC 62351-4 ACSE 证书和 IEC 62351-6 GOOSE/SV 签名、APDU 加密是可选项，由调用方配置证书和密钥。
 - 保护、逆变器、调速器、画面：各厂家业务，调用本库，不进本库。

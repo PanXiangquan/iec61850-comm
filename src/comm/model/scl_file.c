@@ -6,7 +6,7 @@ static int scl_read_file(const char *path, char **buf, size_t *n) {
   if (!path || !buf || !n) return IEC_ERR_ARG;
   *buf = NULL;
   *n = 0;
-  f = fopen(path, "rb");
+  f = iec_fopen(path, "rb");
   if (!f) return IEC_ERR_IO;
   if (fseek(f, 0, SEEK_END) != 0) {
     fclose(f);

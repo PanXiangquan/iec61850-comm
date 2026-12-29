@@ -74,7 +74,7 @@ int iec_control_operate(IecModel *model, const char *ref, const IecCtlCmd *cmd, 
 <details>
 <summary><code>iec_control_cancel</code> — Cancel: clear Select for that client_id</summary>
 
-Cancel: clear Select for that client_id. If TimeActivatedOperate has not yet reached its time, or enhanced security is still waiting for the process value, Cancel aborts this execution and sends LastApplError with additional cause Abortion-by-cancel. A local call does not check ctlVal; MMS Cancel goes through `iec_control_cancel_cmd`, and after SelectWithValue or a pending Operate, ctlVal, ctlNum, Test, and origin must match. If SCL Services does not enable ReadWrite, returns `IEC_ERR_STATE`. If Services is omitted, the service is open.
+Cancel: clear Select for that client_id. If the object is not selected and no TimeActivatedOperate or enhanced-security wait is pending, Cancel fails with additional cause Object-not-selected. If TimeActivatedOperate has not yet reached its time, or enhanced security is still waiting for the process value, Cancel aborts this execution and sends LastApplError with additional cause Abortion-by-cancel. A local call does not check ctlVal; MMS Cancel goes through `iec_control_cancel_cmd`, and after SelectWithValue or a pending Operate, ctlVal, ctlNum, Test, and origin must match. If SCL Services does not enable ReadWrite, returns `IEC_ERR_STATE`. If Services is omitted, the service is open.
 
 ```c
 int iec_control_cancel(IecModel *model, const char *ref, uint32_t client_id, int *add_cause);
@@ -95,7 +95,7 @@ int iec_control_cancel(IecModel *model, const char *ref, uint32_t client_id, int
 <details>
 <summary><code>iec_control_cancel_cmd</code> — Cancel with full control parameters</summary>
 
-Cancel with full control parameters. After SelectWithValue, or while TimeActivatedOperate / operTimeout is pending, ctlVal, ctlNum, Test, and origin must match the previous command; otherwise additional cause Inconsistent-parameters. If SCL Services does not enable ReadWrite, returns `IEC_ERR_STATE`. If Services is omitted, the service is open.
+Cancel with full control parameters. If the object is not selected and no execution is pending, Cancel fails with additional cause Object-not-selected. After SelectWithValue, or while TimeActivatedOperate / operTimeout is pending, ctlVal, ctlNum, Test, and origin must match the previous command; otherwise additional cause Inconsistent-parameters. If SCL Services does not enable ReadWrite, returns `IEC_ERR_STATE`. If Services is omitted, the service is open.
 
 ```c
 int iec_control_cancel_cmd(IecModel *model, const char *ref, const IecCtlCmd *cmd, int *add_cause);

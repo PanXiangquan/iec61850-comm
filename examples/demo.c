@@ -2,6 +2,17 @@
 
 #include <stdio.h>
 
+static int g_goose_frames;
+static int g_sv_frames;
+
+/* 示例挂钩：只统计发出的 GOOSE/SV 帧，网卡发送仍由调用方完成。 */
+static void demo_on_frame(void *user, const uint8_t *frame, size_t len) {
+  int *n = (int *)user;
+  (void)frame;
+  (void)len;
+  if (n) (*n)++;
+}
+
 /* C 语言调用示例：装入 SCL，打印域名、报告标识以及 GOOSE、采样值个数。
    协议全在 libiec61850 里，本文件不编 MMS。默认读 tests/demo.icd。 */
 int main(int argc, char **argv) {
@@ -90,6 +101,17 @@ int main(int argc, char **argv) {
       if (iec_lcb_info(m, i, &lb) == IEC_OK) printf(" trg=0x%x intgPd=%u", (unsigned)lb.trgops, lb.intg_pd);
     }
     printf("\n");
+  }
+  /* 发 GOOSE：挂钩 → 使能 → tick。发采样值：挂钩 → publish。不打开网卡。 */
+  if (iec_goose_count(m) > 0) {
+    iec_goose_set_hook(m, demo_on_frame, &g_goose_frames);
+    if (iec_goose_enable(m, 0, 1) == IEC_OK) iec_goose_tick(m, 1);
+    printf("goose frames %d\n", g_goose_frames);
+  }
+  if (iec_sv_count(m) > 0) {
+    iec_sv_set_hook(m, demo_on_frame, &g_sv_frames);
+    if (iec_sv_publish(m, 0) == IEC_OK) printf("sv frames %d\n", g_sv_frames);
+    else printf("sv publish skipped\n");
   }
   iec_model_destroy(m); /* 释放模型及报告缓冲、日志副本 */
   return 0;

@@ -146,7 +146,48 @@ static void close_conn(IecServer *server, IecConn *c) {
   c->state = 0;
   c->max_pdu = 0;
   c->outstanding = 0;
+  iec_mms_called_drop(c->id);
   pend_clear(c);
+}
+
+/* 按连接号记下关联协商的 called outstanding。ObtainFile 向客户端发 FileOpen 时用。 */
+static uint32_t g_called_id[IEC_MMS_ASSOC_MAX];
+static uint32_t g_called_n[IEC_MMS_ASSOC_MAX];
+
+void iec_mms_called_set(uint32_t client_id, uint32_t called) {
+  int i, slot = -1;
+  if (!client_id) return;
+  for (i = 0; i < IEC_MMS_ASSOC_MAX; i++) {
+    if (g_called_id[i] == client_id) {
+      g_called_n[i] = called;
+      return;
+    }
+    if (!g_called_id[i] && slot < 0) slot = i;
+  }
+  if (slot >= 0) {
+    g_called_id[slot] = client_id;
+    g_called_n[slot] = called;
+  }
+}
+
+void iec_mms_called_drop(uint32_t client_id) {
+  int i;
+  if (!client_id) return;
+  for (i = 0; i < IEC_MMS_ASSOC_MAX; i++) {
+    if (g_called_id[i] == client_id) {
+      g_called_id[i] = 0;
+      g_called_n[i] = 0;
+      return;
+    }
+  }
+}
+
+uint32_t iec_mms_called_get(uint32_t client_id) {
+  int i;
+  if (!client_id) return IEC_MMS_OUTSTANDING_MAX;
+  for (i = 0; i < IEC_MMS_ASSOC_MAX; i++)
+    if (g_called_id[i] == client_id) return g_called_n[i];
+  return IEC_MMS_OUTSTANDING_MAX; /* 没走过关联时按上限，本机 ObtainFile 仍可拉 */
 }
 
 /* 把待发的 LastApplError / CommandTermination 发给这条连接。发出后清掉。
@@ -476,7 +517,9 @@ static void on_payload(IecServer *server, IecConn *c, const uint8_t *payload, si
         if (calling < 1) calling = 1;
         if (calling > IEC_MMS_OUTSTANDING_MAX) calling = IEC_MMS_OUTSTANDING_MAX;
         c->outstanding = calling;
-        (void)called;
+        if (called < 1) called = 1;
+        if (called > IEC_MMS_OUTSTANDING_MAX) called = IEC_MMS_OUTSTANDING_MAX;
+        iec_mms_called_set(c->id, called); /* 服务端向客户端发确认请求的上限 */
       }
       c->state = 3;
       if (server->assoc_fn) server->assoc_fn(server->assoc_user, c->id, 1);

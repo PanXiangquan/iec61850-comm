@@ -8,6 +8,7 @@ typedef struct {
   size_t goose_kn, sv_kn;
   uint32_t goose_kid, sv_kid;
   uint32_t goose_iv, sv_iv;
+  uint32_t goose_t0, sv_t0; /* 密钥启用时刻，写入 timeOfCurrentKey */
 } IecL2Slot;
 
 static IecL2Slot g_l2[IEC_L2_SLOT_MAX];
@@ -52,6 +53,17 @@ static int l2_mac_len(int alg) {
   if (alg == IEC_SEC_HMAC_SHA256_128) return 16;
   if (alg == IEC_SEC_HMAC_SHA256) return 32;
   if (alg == IEC_SEC_AES_GMAC_128) return 16;
+  if (alg == IEC_SEC_AES_GCM_128) return 16;
+  return 0;
+}
+
+static int l2_enc(int alg) { return alg == IEC_SEC_AES_GCM_128; }
+
+static int l2_need_iv(int alg) { return alg == IEC_SEC_AES_GMAC_128 || alg == IEC_SEC_AES_GCM_128; }
+
+static int l2_key_n(int alg) {
+  if (alg == IEC_SEC_AES_GMAC_128 || alg == IEC_SEC_AES_GCM_128) return 16;
+  if (alg == IEC_SEC_HMAC_SHA256_128 || alg == IEC_SEC_HMAC_SHA256) return 32;
   return 0;
 }
 
@@ -74,7 +86,7 @@ static int l2_set(IecModel *model, int is_sv, int alg, const uint8_t *key, size_
     l2_unlock();
     return IEC_OK;
   }
-  need = (alg == IEC_SEC_AES_GMAC_128) ? 16 : 32;
+  need = l2_key_n(alg);
   if (!key || key_n != (size_t)need || !l2_mac_len(alg) || !key_id) return IEC_ERR_ARG;
   l2_lock();
   s = l2_put(model);
@@ -87,11 +99,13 @@ static int l2_set(IecModel *model, int is_sv, int alg, const uint8_t *key, size_
     memcpy(s->sv_key, key, key_n);
     s->sv_kn = key_n;
     s->sv_kid = key_id;
+    s->sv_t0 = (uint32_t)time(NULL); /* 本次密钥启用时刻 */
   } else {
     s->goose_alg = alg;
     memcpy(s->goose_key, key, key_n);
     s->goose_kn = key_n;
     s->goose_kid = key_id;
+    s->goose_t0 = (uint32_t)time(NULL);
   }
   l2_unlock();
   return IEC_OK;
@@ -177,6 +191,21 @@ static int l2_mac(int alg, const uint8_t *key, size_t kn, const uint8_t iv[16], 
   return 0;
 }
 
+/* 加密帧：AAD 为 EtherType 起 10 字节头加上不含 mAC 的扩展，密文是 APDU。 */
+static int l2_gcm_tag(const uint8_t *key, size_t kn, const uint8_t iv[16], const uint8_t *frame, size_t off, size_t end,
+                      size_t ext_n, size_t mac_n, uint8_t tag[16]) {
+  uint8_t aad[10 + 256];
+  size_t apdu_n, ext_wo, aad_n;
+  if (off < 2 || end < off + 8 || mac_n != 16 || ext_n < mac_n + 2) return -1;
+  apdu_n = end - (off + 8);
+  ext_wo = ext_n - (2 + mac_n);
+  aad_n = 10 + ext_wo;
+  if (aad_n > sizeof(aad)) return -1;
+  memcpy(aad, frame + off - 2, 10);
+  memcpy(aad + 10, frame + end, ext_wo);
+  return iec_sec_aes_gcm_tag(key, kn, iv, aad, aad_n, frame + off + 8, apdu_n, tag);
+}
+
 static int l2_ber_int(IecBuf *b, uint8_t tag, int64_t v) {
   return iec_buf_int64(b, tag, v);
 }
@@ -187,7 +216,7 @@ int iec_sec_l2_sign(IecModel *model, int is_sv, uint8_t **frame, size_t *n, size
   int alg, mac_n;
   uint8_t *key, iv[16], mac[32], ext[256];
   size_t kn, ext_n = 0, off = 0, end = 0, dummy = 0;
-  uint32_t kid;
+  uint32_t kid, t0;
   IecBuf auth, body, wrap;
   uint16_t etype, crc, r1;
   uint8_t *out;
@@ -207,12 +236,14 @@ int iec_sec_l2_sign(IecModel *model, int is_sv, uint8_t **frame, size_t *n, size
   if (is_sv) s->sv_iv++;
   else s->goose_iv++;
   now = is_sv ? s->sv_iv : s->goose_iv;
+  t0 = is_sv ? s->sv_t0 : s->goose_t0;
+  if (!t0) t0 = (uint32_t)time(NULL);
   l2_unlock();
   etype = is_sv ? IEC_ETH_SV : IEC_ETH_GOOSE;
   if (iec_eth_find(*frame, *n, etype, &off) != 0) return IEC_ERR;
   mac_n = l2_mac_len(alg);
   memset(iv, 0, sizeof(iv));
-  if (alg == IEC_SEC_AES_GMAC_128) {
+  if (l2_need_iv(alg)) {
     uint32_t t = (uint32_t)time(NULL);
     iv[0] = (uint8_t)(t >> 24);
     iv[1] = (uint8_t)(t >> 16);
@@ -223,13 +254,19 @@ int iec_sec_l2_sign(IecModel *model, int is_sv, uint8_t **frame, size_t *n, size
     iv[14] = (uint8_t)(now >> 8);
     iv[15] = (uint8_t)now;
   }
+  if (l2_enc(alg)) {
+    size_t apdu_n;
+    if (off + 8 > *n) return IEC_ERR;
+    apdu_n = *n - (off + 8);
+    if (iec_sec_aes_gcm_crypt(key, kn, iv, *frame + off + 8, apdu_n, *frame + off + 8) != 0) return IEC_ERR;
+  }
   memset(&auth, 0, sizeof(auth));
   memset(&body, 0, sizeof(body));
   memset(&wrap, 0, sizeof(wrap));
   l2_ber_int(&auth, 0x80, 1);
-  l2_ber_int(&auth, 0x81, (int64_t)(uint32_t)time(NULL));
-  l2_ber_int(&auth, 0x82, -1);
-  if (alg == IEC_SEC_AES_GMAC_128) iec_buf_tlv(&auth, 0x83, iv, 16);
+  l2_ber_int(&auth, 0x81, (int64_t)t0); /* timeOfCurrentKey：密钥启用时刻 */
+  l2_ber_int(&auth, 0x82, -1); /* 没有下一把密钥 */
+  if (l2_need_iv(alg)) iec_buf_tlv(&auth, 0x83, iv, 16);
   l2_ber_int(&auth, 0x84, (int64_t)kid);
   {
     size_t at = iec_buf_open(&body, 0xA4);
@@ -274,7 +311,12 @@ int iec_sec_l2_sign(IecModel *model, int is_sv, uint8_t **frame, size_t *n, size
     size_t mac_tlv = 2 + (size_t)mac_n;
     size_t signed_n = (*n - (off - 2)) + ext_n - mac_tlv;
     uint8_t *mac_at = out + *n + ext_n - mac_n;
-    if (l2_mac(alg, key, kn, iv, out + off - 2, signed_n, mac, (size_t)mac_n) != 0) return IEC_ERR;
+    size_t length = (size_t)((out[off + 2] << 8) | out[off + 3]);
+    if (l2_enc(alg)) {
+      if (l2_gcm_tag(key, kn, iv, out, off, off + length, ext_n, (size_t)mac_n, mac) != 0) return IEC_ERR;
+    } else if (l2_mac(alg, key, kn, iv, out + off - 2, signed_n, mac, (size_t)mac_n) != 0) {
+      return IEC_ERR;
+    }
     memcpy(mac_at, mac, (size_t)mac_n);
   }
   *n = total;
@@ -290,8 +332,9 @@ int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype) {
   uint8_t tag, t2;
   const uint8_t *v, *v2, *mac = NULL, *ivp = NULL;
   size_t l, l2, mac_n = 0, iv_n = 0;
-  uint32_t kid = 0;
-  int i, saw_auth = 0, alg = 0;
+  uint32_t kid = 0, ver = 0, tcur = 0;
+  int64_t ttnk = 0;
+  int i, saw_auth = 0, saw_ver = 0, saw_tcur = 0, saw_ttnk = 0, saw_kid = 0, alg = 0;
   uint8_t iv[16], got[32];
   {
     int has = iec_sec_l2_ext(frame, len, etype, &off, &end, &ext_n);
@@ -316,11 +359,21 @@ int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype) {
       a.n = l2;
       a.off = 0;
       while (iec_rd_tlv(&a, &t3, &v3, &l3) == 0) {
-        if (t3 == 0x83) {
+        if (t3 == 0x80) {
+          if (iec_rd_uint(v3, l3, &ver) != 0 || ver != 1) return -1;
+          saw_ver = 1;
+        } else if (t3 == 0x81) {
+          if (iec_rd_uint(v3, l3, &tcur) != 0) return -1;
+          saw_tcur = 1;
+        } else if (t3 == 0x82) {
+          if (iec_rd_int64(v3, l3, &ttnk) != 0) return -1;
+          saw_ttnk = 1;
+        } else if (t3 == 0x83) {
           ivp = v3;
           iv_n = l3;
         } else if (t3 == 0x84) {
-          if (iec_rd_uint(v3, l3, &kid) != 0) return -1;
+          if (iec_rd_uint(v3, l3, &kid) != 0 || !kid) return -1;
+          saw_kid = 1;
         }
       }
       saw_auth = 1;
@@ -329,7 +382,9 @@ int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype) {
       mac_n = l2;
     }
   }
-  if (!saw_auth || !mac || mac_n < 8) return -1;
+  if (!saw_auth || !saw_ver || !saw_tcur || !saw_ttnk || !saw_kid || !mac || mac_n < 8) return -1;
+  (void)tcur;
+  (void)ttnk;
   memset(iv, 0, sizeof(iv));
   if (ivp && iv_n == 16) memcpy(iv, ivp, 16);
   l2_lock();
@@ -354,7 +409,11 @@ int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype) {
       mac_tlv = 2 + mac_n;
       if (off < 2) continue;
       signed_n = (end - (off - 2)) + ext_n - mac_tlv;
-      if (l2_mac(try_alg[k], try_key[k], try_kn[k], iv, frame + off - 2, signed_n, got, mac_n) != 0) continue;
+      if (l2_enc(try_alg[k])) {
+        if (l2_gcm_tag(try_key[k], try_kn[k], iv, frame, off, end, ext_n, mac_n, got) != 0) continue;
+      } else if (l2_mac(try_alg[k], try_key[k], try_kn[k], iv, frame + off - 2, signed_n, got, mac_n) != 0) {
+        continue;
+      }
       if (memcmp(got, mac, mac_n) == 0) {
         l2_unlock();
         return 1;
@@ -364,4 +423,116 @@ int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype) {
   l2_unlock();
   (void)alg;
   return -1;
+}
+
+/* 从扩展取出 IV 与 KeyID。 */
+static int l2_auth_iv(const uint8_t *frame, size_t end, size_t ext_n, uint8_t iv[16], uint32_t *kid) {
+  IecRd rd, body;
+  uint8_t tag, t2;
+  const uint8_t *v, *v2, *ivp = NULL;
+  size_t l, l2, iv_n = 0;
+  rd.p = frame + end;
+  rd.n = ext_n;
+  rd.off = 0;
+  if (iec_rd_tlv(&rd, &tag, &v, &l) != 0 || tag != 0xA0) return -1;
+  body.p = v;
+  body.n = l;
+  body.off = 0;
+  memset(iv, 0, 16);
+  if (kid) *kid = 0;
+  while (iec_rd_tlv(&body, &t2, &v2, &l2) == 0) {
+    if (t2 == 0xA4) {
+      IecRd a;
+      uint8_t t3;
+      const uint8_t *v3;
+      size_t l3;
+      a.p = v2;
+      a.n = l2;
+      a.off = 0;
+      while (iec_rd_tlv(&a, &t3, &v3, &l3) == 0) {
+        if (t3 == 0x83) {
+          ivp = v3;
+          iv_n = l3;
+        } else if (t3 == 0x84 && kid) {
+          if (iec_rd_uint(v3, l3, kid) != 0) return -1;
+        }
+      }
+    }
+  }
+  if (ivp && iv_n == 16) memcpy(iv, ivp, 16);
+  else return -1;
+  return 0;
+}
+
+/* 找到能解开该 KeyID 的加密密钥。 */
+static int l2_enc_key(uint32_t kid, uint8_t key[16], size_t *kn) {
+  int i;
+  l2_lock();
+  for (i = 0; i < IEC_L2_SLOT_MAX; i++) {
+    if (l2_enc(g_l2[i].goose_alg) && g_l2[i].goose_kid == kid && g_l2[i].goose_kn == 16) {
+      memcpy(key, g_l2[i].goose_key, 16);
+      if (kn) *kn = 16;
+      l2_unlock();
+      return 1;
+    }
+    if (l2_enc(g_l2[i].sv_alg) && g_l2[i].sv_kid == kid && g_l2[i].sv_kn == 16) {
+      memcpy(key, g_l2[i].sv_key, 16);
+      if (kn) *kn = 16;
+      l2_unlock();
+      return 1;
+    }
+  }
+  l2_unlock();
+  return 0;
+}
+
+int iec_sec_l2_plain(const uint8_t *frame, size_t len, uint16_t etype, uint8_t **out, size_t *out_n) {
+  size_t off = 0, end = 0, ext_n = 0, kn = 0, apdu_n;
+  uint8_t iv[16], key[16];
+  uint32_t kid = 0;
+  uint8_t *copy;
+  int has;
+  if (out) *out = NULL;
+  if (out_n) *out_n = 0;
+  if (!frame || !out) return -1;
+  has = iec_sec_l2_check(frame, len, etype);
+  if (has < 0) return -1;
+  if (has == 0) return 0;
+  if (iec_sec_l2_ext(frame, len, etype, &off, &end, &ext_n) <= 0) return -1;
+  if (l2_auth_iv(frame, end, ext_n, iv, &kid) != 0) return 0; /* 无 IV 的签名帧保持明文 APDU */
+  if (!l2_enc_key(kid, key, &kn)) return 0;
+  copy = (uint8_t *)malloc(len);
+  if (!copy) return -1;
+  memcpy(copy, frame, len);
+  apdu_n = end - (off + 8);
+  if (iec_sec_aes_gcm_crypt(key, kn, iv, copy + off + 8, apdu_n, copy + off + 8) != 0) {
+    free(copy);
+    return -1;
+  }
+  *out = copy;
+  if (out_n) *out_n = len;
+  return 1;
+}
+
+static _Thread_local uint8_t *g_sv_plain;
+static _Thread_local size_t g_sv_plain_n;
+
+int iec_sec_l2_sv_view(const uint8_t *frame, size_t len, const uint8_t **use, size_t *use_n) {
+  uint8_t *hold = NULL;
+  size_t n = 0;
+  int rc;
+  if (!use || !use_n) return -1;
+  rc = iec_sec_l2_plain(frame, len, IEC_ETH_SV, &hold, &n);
+  if (rc < 0) return -1;
+  if (rc == 0) {
+    *use = frame;
+    *use_n = len;
+    return 0;
+  }
+  free(g_sv_plain);
+  g_sv_plain = hold;
+  g_sv_plain_n = n;
+  *use = g_sv_plain;
+  *use_n = g_sv_plain_n;
+  return 1;
 }

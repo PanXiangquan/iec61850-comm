@@ -295,7 +295,7 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_goose_set_max_ms` | IED-side write of GOOSE heartbeat interval; fails while publishing | `model.gooseSetMaxMs(i, ms)` |
 | `iec_goose_set_id` | IED-side write of GoID; fails while publishing | `model.gooseSetId(i, goid)` |
 | `iec_goose_set_datset` | IED-side change of the GOOSE data set; fails while publishing | `model.gooseSetDatset(i, datset)` |
-| `iec_goose_set_sec` | Set the GOOSE 62351-6 key; alg 0 turns it off | `iec_goose_set_sec(model.get(), alg, key, key_n, key_id)` |
+| `iec_goose_set_sec` | Set the GOOSE 62351-6 key; AES-GCM also encrypts the APDU; alg 0 turns it off | `iec_goose_set_sec(model.get(), alg, key, key_n, key_id)` |
 | `iec_goose_decode` | Decode a GOOSE Ethernet frame: application id, state number, retransmission number, first Boolean member | `iec_goose_decode(frame, len, goid, goid_cap, st_num, sq_num, bool_value, has_bool)` |
 | `iec_goose_alldata` | Take all data members from a GOOSE frame | `iec_goose_alldata(frame, len, buf, sizeof(buf), &n)` |
 | `iec_goose_apply` | Write GOOSE allData into the model data set and ExtRef by goID | `iec_goose_apply(model.get(), frame, len)` |
@@ -318,7 +318,7 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_sv_92le_pack` | Pack current, voltage, and quality into a 9-2LE sample block | `iec_sv_92le_pack(amp, q, nch, buf, sizeof(buf), &n)` |
 | `iec_sv_92le_get` | Take amplitude and quality of channel ch from a 9-2LE sample block | `iec_sv_92le_get(sample, n, ch, amp, q)` |
 | `iec_sv_publish` | Publish the current sample queue of this SvCB as one Ethernet frame; returns an error if members are empty or packing fails | `iec_sv_publish(model.get(), index)` |
-| `iec_sv_set_sec` | Set the sampled-value 62351-6 key; same parameters as iec_goose_set_sec | `iec_sv_set_sec(model.get(), alg, key, key_n, key_id)` |
+| `iec_sv_set_sec` | Set the sampled-value 62351-6 key; AES-GCM also encrypts the APDU; same parameters as iec_goose_set_sec | `iec_sv_set_sec(model.get(), alg, key, key_n, key_id)` |
 | `iec_sv_enable` | IED-side enable or disable sampled-value publishing | `iec_sv_enable(model.get(), index, enabled)` |
 | `iec_sv_enabled` | Whether the SvCB at index is publishing | `model.svEnabled(i)` |
 | `iec_sv_smp_cnt` | Current smpCnt of the SvCB at index | `model.svSmpCnt(i)` |

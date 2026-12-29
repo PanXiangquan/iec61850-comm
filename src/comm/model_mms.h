@@ -1,4 +1,5 @@
 /* model.h：MMS 查找、编码与套接字接口。 */
+#include <stdio.h>
 /* 节点及其已写触发选项的祖先合起来的 DA TrgOps。
    node 数据节点。 */
 uint8_t iec_node_da_trg(const IecNode *node);
@@ -491,6 +492,8 @@ int iec_mms_names_contain(const uint8_t *pdu, size_t n, const char *needle);
 int iec_tpkt_wrap(IecBuf *dst, const uint8_t *payload, size_t n);
 /* 初始化网络库。 */
 int iec_port_wsa(void);
+/* 打开调用方给的路径。Windows 先按 UTF-8 宽字符打开，失败再按系统 ANSI 打开，这样 C# 的 ANSI 路径和 Java/Go 的 UTF-8 路径都能用。 */
+FILE *iec_fopen(const char *path, const char *mode);
 
 /* 套接字。Windows 和 Linux 都放进同一个无符号宽度，无效值是全 1。 */
 typedef uintptr_t IecSock;
@@ -553,7 +556,15 @@ int iec_sec_l2_hdr_ok(const uint8_t *frame, size_t len, uint16_t etype);
 int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype);
 int iec_sec_l2_sign(IecModel *model, int is_sv, uint8_t **frame, size_t *n, size_t *cap);
 int iec_sec_l2_on(IecModel *model, int is_sv);
+/* 加密帧解密到副本。无加密返回 0 且 *out 为空；成功解密返回 1，*out 由调用方释放。 */
+int iec_sec_l2_plain(const uint8_t *frame, size_t len, uint16_t etype, uint8_t **out, size_t *out_n);
+/* 采样值加密帧解密到线程内缓冲，sample 指针在下次本线程采样值解密前有效。 */
+int iec_sec_l2_sv_view(const uint8_t *frame, size_t len, const uint8_t **use, size_t *use_n);
 void iec_l2_drop(IecModel *m);
+/* 关联协商的 called outstanding。未登记时按上限返回，便于本机文件拉取测试。 */
+void iec_mms_called_set(uint32_t client_id, uint32_t called);
+void iec_mms_called_drop(uint32_t client_id);
+uint32_t iec_mms_called_get(uint32_t client_id);
 /* TCP 连上 host:port。 */
 int iec_sock_connect_host(const char *host, uint16_t port, int timeout_ms, IecSock *out);
 /* 监听 bind_ip:port。 */

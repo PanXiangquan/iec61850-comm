@@ -305,7 +305,7 @@
 | [`iec_goose_set_max_ms`](api-06-goose-sv.md#fn-iec_goose_set_max_ms) | 装置侧写 GOOSE 心跳间隔，不能是 0，也不能小于 MinTime；正在发布时失败。TAL 写成 MaxTime 的两倍。 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_id`](api-06-goose-sv.md#fn-iec_goose_set_id) | 装置侧写 GoID；正在发布时失败 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_datset`](api-06-goose-sv.md#fn-iec_goose_set_datset) | 装置侧改 GOOSE 数据集；正在发布时失败 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
-| [`iec_goose_set_sec`](api-06-goose-sv.md#fn-iec_goose_set_sec) | 设置 GOOSE 62351-6 密钥；alg 为 0 关闭 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
+| [`iec_goose_set_sec`](api-06-goose-sv.md#fn-iec_goose_set_sec) | 设置 GOOSE 62351-6 密钥；AES-GCM 同时加密 APDU；alg 为 0 关闭 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_goose_live`](api-06-goose-sv.md#fn-iec_goose_live) | 问这一路最近收到的 GOOSE 是否仍在存活时间内 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_goose_phyaddr`](api-06-goose-sv.md#fn-iec_goose_phyaddr) | 读 GoCB.DstAddress（PHYCOMADDR） | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_phyaddr`](api-06-goose-sv.md#fn-iec_goose_set_phyaddr) | 写 GoCB.DstAddress。目的 MAC 必须是组播；APPID 只能 0000–3FFF；正在发布时失败。 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
@@ -323,7 +323,7 @@
 | [`iec_sv_92le_pack`](api-06-goose-sv.md#fn-iec_sv_92le_pack) | 把电流电压和品质打成 9-2LE 采样块 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_92le_get`](api-06-goose-sv.md#fn-iec_sv_92le_get) | 从 9-2LE 采样块取出第 ch 通道的幅值和品质 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_publish`](api-06-goose-sv.md#fn-iec_sv_publish) | 发布该 SvCB 当前采样队列为一帧以太网 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
-| [`iec_sv_set_sec`](api-06-goose-sv.md#fn-iec_sv_set_sec) | 设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
+| [`iec_sv_set_sec`](api-06-goose-sv.md#fn-iec_sv_set_sec) | 设置采样值 62351-6 密钥；AES-GCM 同时加密 APDU；参数与 iec_goose_set_sec 相同 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_enable`](api-06-goose-sv.md#fn-iec_sv_enable) | 装置侧打开或关闭某一路采样值发布 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_enabled`](api-06-goose-sv.md#fn-iec_sv_enabled) | 第 index 个 SvCB 是否正在发布 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |
 | [`iec_sv_ied_names`](api-06-goose-sv.md#fn-iec_sv_ied_names) | 读该 SvCB 的 IEDName，每行一个订阅 IED。 | [GOOSE / 采样值](api-06-goose-sv.md#api-6) |

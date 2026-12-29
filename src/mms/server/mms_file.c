@@ -86,7 +86,8 @@ static int handle_file_obtain(IecModel *model, uint32_t invoke, const uint8_t *b
     return rc == IEC_OK ? iec_mms_confirmed_high_ok(resp, invoke, IEC_MMS_OBTAIN_FILE)
                         : confirmed_file_rc(resp, invoke, rc);
   }
-  /* 8-1 SetFile：服务端对客户端 FileOpen 拉源文件。 */
+  /* 8-1 SetFile：服务端对客户端 FileOpen 拉源文件。called outstanding 至少为 1。 */
+  if (iec_mms_called_get(client_id) < 1) return confirmed_file(resp, invoke, IEC_MMS_FILE_DENIED);
   if (iec_copy_str_fit(model->obtain_src, sizeof(model->obtain_src), from) != 0)
     return confirmed_file(resp, invoke, IEC_MMS_FILE_SYNTAX);
   if (iec_copy_str_fit(model->obtain_dst, sizeof(model->obtain_dst), to) != 0)

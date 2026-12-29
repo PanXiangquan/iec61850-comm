@@ -274,6 +274,7 @@
 | `IEC_SEC_HMAC_SHA256_128` | 1 | HMAC-SHA256 截成 16 字节，密钥 32 字节。 |
 | `IEC_SEC_HMAC_SHA256` | 2 | HMAC-SHA256 全长 32 字节，密钥 32 字节。 |
 | `IEC_SEC_AES_GMAC_128` | 3 | AES-GMAC-128，密钥 16 字节。 |
+| `IEC_SEC_AES_GCM_128` | 4 | AES-128-GCM：加密 APDU，标签作 MAC，密钥 16 字节。 |
 
 ---
 

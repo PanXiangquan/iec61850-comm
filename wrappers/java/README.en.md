@@ -2,7 +2,7 @@
 
 [Language](../../README.md) · [中文](README.md) | **English**
 
-JDK 17 incubator foreign. Bind every `iec_*` in `Native.java` with `down(linker, "iec_xxx", MethodType, FunctionDescriptor)`; **names match C**. Handles are `MemoryAddress`; `int *` uses a 4-byte `MemorySegment`; strings use `CLinker.toCString` / `toJavaString`.
+JDK 17 incubator foreign. `Native.java` already binds all 605 public APIs with `down(linker, "iec_xxx", MethodType, FunctionDescriptor)`; **C export names stay the same**. Handles are `MemoryAddress`; `int *` uses a 4-byte `MemorySegment`; strings use `CLinker.toCString` / `toJavaString`.
 
 Parameters: [API index](../../docs/en/api-index.md). Enums and structs: [Types](../../docs/en/types.md). Return 0 on success, a negative value on failure. ConfirmedError and DataAccessError map to IEC_ERR_*; see error codes in the types document.
 
@@ -34,170 +34,10 @@ Purpose: Install the diagnostic log hook; if fn is empty the library stops repor
 
 ```java
 // Purpose: Install the diagnostic log hook; if fn is empty the library stops reporting
-// C: __declspec(dllexport)
-#elif defined(_WIN32) && defined(IEC61850_DLL)
-#define IEC_API __declspec(dllimport)
-#else
-#define IEC_API
-#endif
-
-#define IEC_OK 0
-/* Success. */
-#define IEC_ERR -1
-/* Unclassified failure. */
-#define IEC_ERR_ARG -2
-/* Argument is NULL or out of range. */
-#define IEC_ERR_NOMEM -3
-/* Out of memory. */
-#define IEC_ERR_PARSE -4
-/* SCL or a PDU cannot be parsed. */
-#define IEC_ERR_NOT_FOUND -5
-/* Object not found. */
-#define IEC_ERR_TYPE -6
-/* Data type mismatch. */
-#define IEC_ERR_STATE -7
-/* Current state does not allow the operation, for example encoding a report that is not enabled. */
-#define IEC_ERR_TIMEOUT -8
-/* Timeout. */
-#define IEC_ERR_IO -9
-/* Socket or file I/O failed. */
-#define IEC_ERR_REJECT -10
-/* Peer or control callback rejected. */
-
-#define IEC_KA_IDLE 20
-/* TCP keepalive idle seconds; default shared by IED and client. */
-#define IEC_KA_INTVL 5
-/* keepalive probe interval in seconds. */
-#define IEC_KA_CNT 2
-/* keepalive probe count. */
-
-/* Tags/enums are split by layer: the same value (for example 0x83) has different names in GOOSE, SV, and MMS Data.
-   Callers still only need #include "iec61850/iec61850.h"; a single layer header is also allowed. */
-#include "comm/iec_asn.h"
-#include "mms/iec_osi.h"
-#include "mms/iec_mms.h"
-#include "goose/iec_goose.h"
-#include "sv/iec_sv.h"
-#include "comm/iec_eth.h"
-#include "acsi/iec_ctl.h"
-#include "comm/iec_fc.h"
-#include "comm/iec_kind.h"
-#include "acsi/iec_rpt.h"
-
-/* Opaque handles. Callers must not access internal fields. */
-typedef struct IecModel IecModel;
-typedef struct IecNode IecNode;
-typedef struct IecServer IecServer;
-typedef struct IecClient IecClient;
-
-/* One control command. Whether bool or dbpos is valid is decided by the matching *_valid. */
-typedef struct IecCtlCmd {
-  int service;           /* IEC_CTL_SELECT, OPERATE, or CANCEL. */
-  int test;              /* Non-zero: test; does not change process state. */
-  int bool_valid;        /* Non-zero: ctlVal is Boolean. */
-  int bool_value;        /* Boolean control value. */
-  int dbpos_valid;       /* Non-zero: ctlVal is double-point. */
-  int dbpos;             /* Double-point: 2 on, 1 off. */
-  uint8_t ctl_num;       /* Control sequence number ctlNum. */
-  int or_cat;            /* origin.orCat, see IEC_ORCAT_*. */
-  int or_len;            /* Valid byte count of orIdent. */
-  uint8_t or_ident[64];  /* Command origin origin.orIdent, octets */
-  uint8_t t[8];          /* Command time T */
-  int check_valid;       /* Non-zero: Check is present. */
-  uint32_t check_bits;   /* Check. bit0 synchrocheck, bit1 interlocking. The stack does not judge; it is left to IecCtlFn. */
-  int oper_tm_valid;     /* Non-zero: TimeActivatedOperate; time is in oper_tm */
-  uint8_t oper_tm[8];    /* Activation time, 8-byte UTC */
-  uint32_t client_id;    /* Distinguishes the client that selected the object. */
-  const char *ref;       /* Object reference, of the form domain/LN.DO. */
-} IecCtlCmd;
-
-/* GetBRCBValues / GetURCBValues. item is LN$BR$name or LN$RP$name. */
-typedef struct IecRcbInfo {
-  char rpt_id[512];    /* Report identifier RptID. Default may include the domain name */
-  char datset[512];    /* Associated data set DatSet */
-  int enabled;         /* Whether RptEna is enabled */
-  int buffered;        /* Non-zero: buffered report BRCB */
-  uint32_t conf_rev;   /* Configuration revision ConfRev */
-  uint32_t buf_tm;     /* Buffer time BufTm, milliseconds */
-  uint32_t intg_pd;    /* Integrity period IntgPd, milliseconds */
-  uint32_t optflds;    /* Optional fields OptFlds bit string */
-  uint32_t trgops;     /* Trigger options TrgOps bit string */
-} IecRcbInfo;
-
-/* GetGoCBValues. item is LN$GO$name. Includes DstAddress (PHYCOMADDR). */
-typedef struct IecGoCbInfo {
-  char go_id[256];     /* GOOSE application identifier GoID */
-  char datset[512];    /* Associated data set name DatSet */
-  int enabled;         /* Whether GoEna is publishing */
-  int nds_com;         /* Needs commissioning NdsCom */
-  uint32_t conf_rev;   /* Configuration revision ConfRev */
-  uint32_t min_ms;     /* Minimum retransmission interval MinTime, milliseconds */
-  uint32_t max_ms;     /* Heartbeat retransmission interval MaxTime, milliseconds */
-  uint8_t mac[6];      /* Destination MAC */
-  uint8_t prio;        /* VLAN priority */
-  uint16_t vlan;       /* VLAN; 0 means omitted */
-  uint16_t appid;      /* Application identifier APPID */
-  int fixed_offs;      /* From edition 2.1: whether GOOSE integers use fixed-length encoding */
-} IecGoCbInfo;
-
-/* GetMSVCBValues. item is LN$MS$name. Includes DstAddress. */
-typedef struct IecSvCbInfo {
-  char sv_id[256];     /* Sample identifier MsvID / UsvID */
-  char datset[512];    /* Associated data set name DatSet */
-  int enabled;         /* Whether SvEna is publishing */
-  uint32_t conf_rev;   /* Configuration revision ConfRev */
-  uint32_t smp_rate;   /* Sample rate SmpRate; same field as SCL smpRate in this library */
-  uint32_t smp_mod;    /* Sample mode SmpMod: 0 per cycle, 1 per second, 2 per second with no sync requirement */
-  uint32_t smp_synch;  /* Sync identifier SmpSynch: 0 not synchronized, 1 local, 2 global */
-  uint8_t mac[6];      /* Destination MAC; unicast USVCB is not a multicast address */
-  uint8_t prio;        /* VLAN priority */
-  uint16_t vlan;       /* VLAN id */
-  uint16_t appid;      /* Application identifier APPID */
-} IecSvCbInfo;
-
-/* GetSGCBValues. item is always LN$SP$SGCB. */
-typedef struct IecSgCbInfo {
-  uint32_t num;        /* Number of setting groups NumOfSG */
-  uint32_t act;        /* Current active group ActSG, starting at 1 */
-  uint32_t edit;       /* Group being edited EditSG; 0 means none */
-  uint8_t lact_tm[8];  /* UTC of the last active-group switch (LActTm) */
-} IecSgCbInfo;
-
-/* GetLCBValues. item is LN$LG$name. */
-typedef struct IecLcbInfo {
-  char datset[512];    /* Associated data set name DatSet */
-  char log_ref[512];   /* Log reference LogRef */
-  int enabled;         /* Whether LogEna is logging */
-  uint32_t trgops;     /* Trigger options TrgOps */
-  uint32_t intg_pd;    /* Integrity period IntgPd, milliseconds */
-  uint32_t buf_tm;     /* Buffer time BufTm, milliseconds */
-  uint32_t optflds;    /* Optional log-entry fields, 8 bits */
-} IecLcbInfo;
-
-/* Control callback. user is the pointer passed when the hook was installed; cmd is this command; the callback writes add_cause.
-   Return non-zero to reject. */
-typedef int (*IecCtlFn)(void *user, const IecCtlCmd *cmd, int *add_cause);
-/* Called when GOOSE or sampled values emit one frame. user is the hook pointer; frame/len is the complete Ethernet frame. */
-typedef void (*IecFrameFn)(void *user, const uint8_t *frame, size_t len);
-/* Data-change callback. user is the hook pointer; node is the changed leaf; reason is a combination of IEC_TRG_*. */
-typedef void (*IecDataFn)(void *user, IecNode *node, int reason);
-/* Association established or torn down. connected non-zero means associated; client_id is the same number used in control. */
-typedef void (*IecAssocFn)(void *user, uint32_t client_id, int connected);
-
-/* Diagnostic log. The library itself does not write files or print to the console.
-   Success/failure is still the function return value (IEC_OK / IEC_ERR_*); logs only give the caller runtime context.
-   If the hook is empty, every record is dropped. The hook runs on the same thread that called the API.
-   level is IEC_LOG_*; api is the C function name; file/line is the library source location; msg is the message. */
-enum {
-  IEC_LOG_ERROR = 1, /* Failure; matches a negative return */
-  IEC_LOG_WARN = 2,  /* Recoverable, such as connection table full or timeout */
-  IEC_LOG_INFO = 3,  /* Key steps such as loading the model, listen, association */
-  IEC_LOG_DEBUG = 4  /* PDU-level detail; hot paths do not report this by default */
-};
-typedef void (*IecLogFn)(void *user, int level, const char *api, const char *file, int line, const char *msg);
-/* Install the log hook. fn NULL means the library stops reporting. user is passed through to fn. */
-IEC_API void iec_set_log_hook(IecLogFn fn, void *user);
-down(linker, "iec_set_log_hook", MethodType.methodType(/* map as in the table above */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+// C: void iec_set_log_hook(IecLogFn fn, void *user);
+down(linker, "iec_set_log_hook",
+        MethodType.methodType(void.class, MemoryAddress.class, MemoryAddress.class),
+        FunctionDescriptor.ofVoid(CLinker.C_POINTER, CLinker.C_POINTER));
 ```
 
 Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parameter, first `MemorySegment.allocateNative(4, scope)`.
@@ -2150,7 +1990,7 @@ down(linker, "iec_goose_set_datset", MethodType.methodType(/* map as in the tabl
 
 #### `iec_goose_set_sec`
 
-Purpose: Set the GOOSE 62351-6 key; alg 0 turns it off
+Purpose: Set the GOOSE 62351-6 key; AES-GCM also encrypts the APDU; alg 0 turns it off
 
 ```java
 // C: int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
@@ -2370,7 +2210,7 @@ Call: pass the `MemoryAddress` handle to `invokeExact`; for an `int*` out-parame
 
 #### `iec_sv_set_sec`
 
-Purpose: Set the sampled-value 62351-6 key; same parameters as iec_goose_set_sec
+Purpose: Set the sampled-value 62351-6 key; AES-GCM also encrypts the APDU; same parameters as iec_goose_set_sec
 
 ```java
 // C: int iec_sv_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);

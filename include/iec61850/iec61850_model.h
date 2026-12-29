@@ -64,10 +64,11 @@ extern "C" {
 #define IEC_AUTH_WEAK 0x04  /* 弱认证。 */
 #define IEC_AUTH_STRONG 0x08  /* 强认证。只开此项时明文 Abort，TLS 须带客户端证书。 */
 #define IEC_AUTH_CERT 0x10  /* 证书认证。只开此项时明文 Abort，TLS 须带客户端证书。 */
-/* GOOSE/SV 62351-6 MAC 算法。iec_goose_set_sec / iec_sv_set_sec 用。 */
+/* GOOSE/SV 62351-6 算法。iec_goose_set_sec / iec_sv_set_sec 用。AES-GCM 同时加密 APDU。 */
 #define IEC_SEC_HMAC_SHA256_128 1  /* HMAC-SHA256 截成 16 字节，密钥 32 字节。 */
 #define IEC_SEC_HMAC_SHA256 2      /* HMAC-SHA256 全长 32 字节，密钥 32 字节。 */
 #define IEC_SEC_AES_GMAC_128 3     /* AES-GMAC-128，密钥 16 字节。 */
+#define IEC_SEC_AES_GCM_128 4      /* AES-128-GCM：加密 APDU，标签作 MAC，密钥 16 字节。 */
 /* SCL Services 能力位。没写 Services 时 iec_model_services 返回全部这些位。 */
 #define IEC_SVC_FILE 0x0001u  /* 文件服务 FileHandling。 */
 #define IEC_SVC_GOOSE 0x0002u  /* GOOSE 发布/订阅。 */

@@ -57,6 +57,17 @@ static void test_goose_hand(void) {
   flen = 22 + an;
   expect(iec_goose_decode(frame, flen, id, sizeof(id), &stn, &sqn, &val, &has) == IEC_OK, "hand goose decode");
   expect(strcmp(id, "gcb1") == 0 && stn == 1 && sqn == 0 && has == 1 && val == 1, "hand goose fields");
+  /* 现场有的装置会发 confRev=0，解码应收下。 */
+  {
+    size_t i;
+    for (i = 22; i + 2 < flen; i++) {
+      if (frame[i] == 0x88 && frame[i + 1] == 1 && frame[i + 2] == 1) {
+        frame[i + 2] = 0;
+        break;
+      }
+    }
+    expect(iec_goose_decode(frame, flen, id, sizeof(id), &stn, &sqn, &val, &has) == IEC_OK, "hand goose confRev 0");
+  }
 }
 
 /* 检查 GOOSE 重传间隔和采样值往返。 */
@@ -690,7 +701,7 @@ static void test_goose_sv(const char *path) {
     uint8_t extra[2048];
     size_t el = 0;
     expect(frame_append_empty(g_frame, g_flen, 0x88, 0xB8, 0x61, 0x8D, extra, sizeof(extra), &el) == 0 &&
-               iec_goose_decode(extra, el, id, sizeof(id), &st, &sq, &val, &has) != IEC_OK,
+               iec_goose_decode(extra, el, id, sizeof(id), &st, &sq, &val, &has) == IEC_OK,
            "goose unknown tag");
   }
   {

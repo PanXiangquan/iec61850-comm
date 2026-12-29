@@ -295,7 +295,7 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_goose_set_max_ms` | 装置侧写 GOOSE 心跳间隔；正在发布时失败 | `model.gooseSetMaxMs(i, ms)` |
 | `iec_goose_set_id` | 装置侧写 GoID；正在发布时失败 | `model.gooseSetId(i, goid)` |
 | `iec_goose_set_datset` | 装置侧改 GOOSE 数据集；正在发布时失败 | `model.gooseSetDatset(i, datset)` |
-| `iec_goose_set_sec` | 设置 GOOSE 62351-6 密钥；alg 为 0 关闭 | `iec_goose_set_sec(model.get(), alg, key, key_n, key_id)` |
+| `iec_goose_set_sec` | 设置 GOOSE 62351-6 密钥；AES-GCM 同时加密 APDU；alg 为 0 关闭 | `iec_goose_set_sec(model.get(), alg, key, key_n, key_id)` |
 | `iec_goose_decode` | 解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员 | `iec_goose_decode(frame, len, goid, goid_cap, st_num, sq_num, bool_value, has_bool)` |
 | `iec_goose_alldata` | 取出 GOOSE 帧里全部数据成员 | `iec_goose_alldata(frame, len, buf, sizeof(buf), &n)` |
 | `iec_goose_apply` | 按 goID 把 GOOSE allData 写入模型数据集和 ExtRef | `iec_goose_apply(model.get(), frame, len)` |
@@ -318,7 +318,7 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_sv_92le_pack` | 把电流电压和品质打成 9-2LE 采样块 | `iec_sv_92le_pack(amp, q, nch, buf, sizeof(buf), &n)` |
 | `iec_sv_92le_get` | 从 9-2LE 采样块取出第 ch 通道的幅值和品质 | `iec_sv_92le_get(sample, n, ch, amp, q)` |
 | `iec_sv_publish` | 发布该 SvCB 当前采样队列为一帧以太网；成员为空或打包失败返回错误 | `iec_sv_publish(model.get(), index)` |
-| `iec_sv_set_sec` | 设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同 | `iec_sv_set_sec(model.get(), alg, key, key_n, key_id)` |
+| `iec_sv_set_sec` | 设置采样值 62351-6 密钥；AES-GCM 同时加密 APDU；参数与 iec_goose_set_sec 相同 | `iec_sv_set_sec(model.get(), alg, key, key_n, key_id)` |
 | `iec_sv_enable` | 装置侧打开或关闭采样值发布 | `iec_sv_enable(model.get(), index, enabled)` |
 | `iec_sv_enabled` | 第 index 个 SvCB 是否正在发布 | `model.svEnabled(i)` |
 | `iec_sv_smp_cnt` | 第 index 个 SvCB 当前 smpCnt | `model.svSmpCnt(i)` |

@@ -90,6 +90,7 @@ int iec_sv_decode_n(const uint8_t *frame, size_t len, IecSvAsdu *asdu, int max, 
   IecSvAsdu tmp;
   if (out_n) *out_n = 0;
   if (iec_sec_l2_check(frame, len, IEC_ETH_SV) < 0) return IEC_ERR_PARSE; /* 62351-6 扩展必须验过 */
+  if (iec_sec_l2_sv_view(frame, len, &frame, &len) < 0) return IEC_ERR_PARSE; /* 加密 APDU 先解开 */
   if (iec_eth_apdu_body(frame, len, IEC_ETH_SV, &apdu, &apdu_len) != 0) return IEC_ERR_PARSE;
   rd.p = apdu;
   rd.n = apdu_len;
@@ -141,12 +142,11 @@ int iec_sv_decode_n(const uint8_t *frame, size_t len, IecSvAsdu *asdu, int max, 
 int iec_sv_decode(const uint8_t *frame, size_t len, char *svid, size_t svid_cap, uint16_t *smp_cnt,
                   const uint8_t **sample, size_t *sample_len) {
   IecSvAsdu *as = NULL;
-  int nall = 0, n = 0;
+  int n = 0;
   IecSvAsdu a;
-  if (iec_sv_decode_n(frame, len, NULL, 0, &nall) != IEC_OK || nall < 1) return IEC_ERR_PARSE;
-  as = (IecSvAsdu *)calloc((size_t)nall, sizeof(IecSvAsdu));
+  as = (IecSvAsdu *)calloc(255, sizeof(IecSvAsdu));
   if (!as) return IEC_ERR_NOMEM;
-  if (iec_sv_decode_n(frame, len, as, nall, &n) != IEC_OK || n < 1) {
+  if (iec_sv_decode_n(frame, len, as, 255, &n) != IEC_OK || n < 1) {
     free(as);
     return IEC_ERR_PARSE;
   }
@@ -414,7 +414,7 @@ int iec_sv_apply(IecModel *model, const uint8_t *frame, size_t len) {
   iec_model_lock(model);
 
   IecSvAsdu *asdu = NULL;
-  int nall = 0, nasdu = 0, ai, i, ei, mi;
+  int nasdu = 0, ai, i, ei, mi;
   uint16_t appid = 0;
   int sim_hdr = 0;
   IecSvCb *sv = NULL;
@@ -439,22 +439,18 @@ int iec_sv_apply(IecModel *model, const uint8_t *frame, size_t len) {
    return IEC_OK;
  }
 
-  if (iec_sv_decode_n(frame, len, NULL, 0, &nall) != IEC_OK || nall < 1) {
-   iec_model_unlock(model);
-   return IEC_ERR_PARSE;
- }
   if (iec_sec_l2_on(model, 1) && iec_sec_l2_check(frame, len, IEC_ETH_SV) == 0) {
     iec_model_unlock(model);
     return IEC_ERR_PARSE; /* 本端已开 62351-6 时，无签名帧不收 */
   }
 
-  asdu = (IecSvAsdu *)calloc((size_t)nall, sizeof(IecSvAsdu));
+  asdu = (IecSvAsdu *)calloc(255, sizeof(IecSvAsdu));
   if (!asdu) {
    iec_model_unlock(model);
    return IEC_ERR_NOMEM;
  }
 
-  if (iec_sv_decode_n(frame, len, asdu, nall, &nasdu) != IEC_OK || nasdu < 1) {
+  if (iec_sv_decode_n(frame, len, asdu, 255, &nasdu) != IEC_OK || nasdu < 1) {
     free(asdu);
     { iec_model_unlock(model); return IEC_ERR_PARSE; }
   }

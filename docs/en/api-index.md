@@ -305,7 +305,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_goose_set_max_ms`](api-06-goose-sv.md#fn-iec_goose_set_max_ms) | IED-side write of GOOSE heartbeat interval; cannot be 0 or less than MinTime; fails while publishing. TAL is written as twice MaxTime. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_id`](api-06-goose-sv.md#fn-iec_goose_set_id) | IED-side write of GoID; fails while publishing | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_datset`](api-06-goose-sv.md#fn-iec_goose_set_datset) | IED-side change of the GOOSE data set; fails while publishing | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
-| [`iec_goose_set_sec`](api-06-goose-sv.md#fn-iec_goose_set_sec) | Set the GOOSE 62351-6 key; alg 0 turns it off | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
+| [`iec_goose_set_sec`](api-06-goose-sv.md#fn-iec_goose_set_sec) | Set the GOOSE 62351-6 key; AES-GCM also encrypts the APDU; alg 0 turns it off | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_live`](api-06-goose-sv.md#fn-iec_goose_live) | Ask whether the latest GOOSE received on this path is still within time-allowed-to-live | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_phyaddr`](api-06-goose-sv.md#fn-iec_goose_phyaddr) | Read GoCB.DstAddress (PHYCOMADDR) | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_phyaddr`](api-06-goose-sv.md#fn-iec_goose_set_phyaddr) | Write GoCB.DstAddress. Destination MAC must be multicast; APPID may only be 0000–3FFF; fails while publishing. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
@@ -323,7 +323,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_sv_92le_pack`](api-06-goose-sv.md#fn-iec_sv_92le_pack) | Pack current, voltage, and quality into a 9-2LE sample block | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_92le_get`](api-06-goose-sv.md#fn-iec_sv_92le_get) | Extract magnitude and quality of channel ch from a 9-2LE sample block | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_publish`](api-06-goose-sv.md#fn-iec_sv_publish) | Publish the current sample queue of that SvCB as one Ethernet frame | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
-| [`iec_sv_set_sec`](api-06-goose-sv.md#fn-iec_sv_set_sec) | Set the sampled-value 62351-6 key; same parameters as iec_goose_set_sec | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
+| [`iec_sv_set_sec`](api-06-goose-sv.md#fn-iec_sv_set_sec) | Set the sampled-value 62351-6 key; AES-GCM also encrypts the APDU; same parameters as iec_goose_set_sec | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_enable`](api-06-goose-sv.md#fn-iec_sv_enable) | IED-side start or stop of one sampled-value publication | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_enabled`](api-06-goose-sv.md#fn-iec_sv_enabled) | Whether SvCB at index is publishing | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_ied_names`](api-06-goose-sv.md#fn-iec_sv_ied_names) | Read IEDName of that SvCB, one subscribing IED per line. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |

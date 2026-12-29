@@ -453,7 +453,7 @@ static int apply_services(IecModel *m, XmlEl *svc) {
     if (parse_cbset(attr(el, "dataLabel"), 2, &m->set_go_label) != IEC_OK) return IEC_ERR_PARSE;
     if (scl_bool_def(attr(el, "kdaParticipant"), 0, &kda) != 0) return IEC_ERR_PARSE;
     m->go_kda = kda;
-    /* McSecurity 按 schema 装入；线上签名由 iec_goose_set_sec / iec_sv_set_sec 打开 */
+    /* McSecurity 按 schema 装入；线上签名和 APDU 加密由 iec_goose_set_sec / iec_sv_set_sec 打开 */
   }
   el = child_named(svc, "SMVSettings");
   if (el) {
@@ -472,7 +472,7 @@ static int apply_services(IecModel *m, XmlEl *svc) {
     {
       int nr = 0;
       for (ch = el->child; ch; ch = ch->next) {
-        if (strcmp(ch->name, "McSecurity") == 0) continue; /* 签名元数据收下 */
+        if (strcmp(ch->name, "McSecurity") == 0) continue; /* 签名和加密元数据收下 */
         if (strcmp(ch->name, "SmpRate") == 0 || strcmp(ch->name, "SamplesPerSec") == 0 ||
             strcmp(ch->name, "SecPerSamples") == 0) {
           IecSvRate *nrates;
@@ -557,7 +557,7 @@ static int apply_services(IecModel *m, XmlEl *svc) {
       if (scl_bool_def(attr(mc, "signature"), 0, &sig) != 0) return IEC_ERR_PARSE;
       if (scl_bool_def(attr(mc, "encryption"), 0, &enc) != 0) return IEC_ERR_PARSE;
       (void)sig;
-      (void)enc; /* 客户端组播签名元数据收下 */
+      (void)enc; /* 客户端组播签名和加密元数据收下 */
     }
     {
       XmlEl *ts = child_named(el, "TimeSyncProt");

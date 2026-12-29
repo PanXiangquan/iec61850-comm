@@ -47,7 +47,7 @@ static char *sec_read_all(const char *path, long *sz_out) {
   char *buf;
   long sz;
   if (!path || !path[0]) return NULL;
-  fp = fopen(path, "rb");
+  fp = iec_fopen(path, "rb");
   if (!fp) return NULL;
   if (fseek(fp, 0, SEEK_END) != 0) {
     fclose(fp);
@@ -406,6 +406,96 @@ int iec_sec_aes_gmac(const uint8_t *key, size_t kn, const uint8_t iv[16], const 
   return 0;
 }
 
+/* 16 字节 IV 的 J0：GHASH(IV || 0^64 || 128)。 */
+static void sec_gcm_j0(const uint8_t h[16], const uint8_t iv[16], uint8_t j0[16]) {
+  uint8_t t[16];
+  int i;
+  memset(j0, 0, 16);
+  memcpy(t, iv, 16);
+  for (i = 0; i < 16; i++) j0[i] ^= t[i];
+  sec_gf_mul(j0, h);
+  memset(t, 0, 16);
+  t[15] = 128;
+  for (i = 0; i < 16; i++) j0[i] ^= t[i];
+  sec_gf_mul(j0, h);
+}
+
+static void sec_ghash_feed(uint8_t y[16], const uint8_t h[16], const uint8_t *p, size_t n) {
+  size_t off = 0;
+  while (off < n) {
+    uint8_t blk[16];
+    size_t m = n - off;
+    int i;
+    memset(blk, 0, 16);
+    if (m > 16) m = 16;
+    memcpy(blk, p + off, m);
+    for (i = 0; i < 16; i++) y[i] ^= blk[i];
+    sec_gf_mul(y, h);
+    off += m;
+  }
+}
+
+static void sec_inc32(uint8_t ctr[16]) {
+  int i;
+  for (i = 15; i >= 12; i--) {
+    ctr[i]++;
+    if (ctr[i]) break;
+  }
+}
+
+/* AES-GCM 计数器加解密。enc 非 0 加密，0 解密。in/out 可同址。 */
+int iec_sec_aes_gcm_crypt(const uint8_t *key, size_t kn, const uint8_t iv[16], const uint8_t *in, size_t n,
+                          uint8_t *out) {
+  uint8_t rk[240], h[16], j0[16], ctr[16], ks[16];
+  int nr, i;
+  size_t off = 0;
+  if (!key || (kn != 16 && kn != 32) || !iv || (n && (!in || !out))) return -1;
+  sec_aes_key(key, (int)kn, rk, &nr);
+  memset(h, 0, 16);
+  sec_aes_enc(rk, nr, h, h);
+  sec_gcm_j0(h, iv, j0);
+  memcpy(ctr, j0, 16);
+  while (off < n) {
+    size_t m = n - off;
+    if (m > 16) m = 16;
+    sec_inc32(ctr);
+    sec_aes_enc(rk, nr, ctr, ks);
+    for (i = 0; i < (int)m; i++) out[off + (size_t)i] = (uint8_t)(in[off + (size_t)i] ^ ks[i]);
+    off += m;
+  }
+  return 0;
+}
+
+/* AES-GCM 标签。aad 与密文分开送；tag 16 字节。 */
+int iec_sec_aes_gcm_tag(const uint8_t *key, size_t kn, const uint8_t iv[16], const uint8_t *aad, size_t an,
+                        const uint8_t *ct, size_t cn, uint8_t tag[16]) {
+  uint8_t rk[240], h[16], y[16], j0[16], e0[16], blk[16];
+  int nr, i;
+  if (!key || (kn != 16 && kn != 32) || !iv || !tag) return -1;
+  if ((an && !aad) || (cn && !ct)) return -1;
+  sec_aes_key(key, (int)kn, rk, &nr);
+  memset(h, 0, 16);
+  sec_aes_enc(rk, nr, h, h);
+  memset(y, 0, 16);
+  if (an) sec_ghash_feed(y, h, aad, an);
+  if (cn) sec_ghash_feed(y, h, ct, cn);
+  memset(blk, 0, 16);
+  blk[4] = (uint8_t)((an * 8) >> 24);
+  blk[5] = (uint8_t)((an * 8) >> 16);
+  blk[6] = (uint8_t)((an * 8) >> 8);
+  blk[7] = (uint8_t)(an * 8);
+  blk[12] = (uint8_t)((cn * 8) >> 24);
+  blk[13] = (uint8_t)((cn * 8) >> 16);
+  blk[14] = (uint8_t)((cn * 8) >> 8);
+  blk[15] = (uint8_t)(cn * 8);
+  for (i = 0; i < 16; i++) y[i] ^= blk[i];
+  sec_gf_mul(y, h);
+  sec_gcm_j0(h, iv, j0);
+  sec_aes_enc(rk, nr, j0, e0);
+  for (i = 0; i < 16; i++) tag[i] = (uint8_t)(y[i] ^ e0[i]);
+  return 0;
+}
+
 /* 证书身份。Windows 用 CryptoAPI，Linux 用 OpenSSL。 */
 typedef struct IecSecCred {
   uint8_t cert[IEC_SEC_CERT_MAX];
@@ -629,11 +719,11 @@ static int sec_win_pem(IecSecCred *c, const char *cert_file, const char *key_fil
 #ifdef IEC_HAS_OPENSSL
 static int sec_ossl_load(IecSecCred *c, const char *cert_file, const char *key_file) {
   FILE *fp;
-  fp = fopen(cert_file, "rb");
+  fp = iec_fopen(cert_file, "rb");
   if (!fp) return -1;
   c->x = PEM_read_X509(fp, NULL, NULL, NULL);
   fclose(fp);
-  fp = fopen(key_file, "rb");
+  fp = iec_fopen(key_file, "rb");
   if (!fp) return -1;
   c->pkey = PEM_read_PrivateKey(fp, NULL, NULL, NULL);
   fclose(fp);
@@ -662,7 +752,7 @@ int iec_sec_cred_load(IecSecCred *c, const char *cert_file, const char *key_file
   {
     wchar_t cont[64];
     _snwprintf(cont, 64, L"iec61850-acse-%d", slot);
-    fp = cert_file && cert_file[0] ? fopen(cert_file, "rb") : NULL;
+    fp = cert_file && cert_file[0] ? iec_fopen(cert_file, "rb") : NULL;
     if (fp) {
       fclose(fp);
       if (sec_win_pem(c, cert_file, key_file, cont) != 0) return -1;
@@ -689,7 +779,7 @@ int iec_sec_cred_load(IecSecCred *c, const char *cert_file, const char *key_file
 #elif defined(IEC_HAS_OPENSSL)
     FILE *cf;
     free(cab);
-    cf = fopen(ca_file, "rb");
+    cf = iec_fopen(ca_file, "rb");
     if (!cf) return -1;
     c->cax = PEM_read_X509(cf, NULL, NULL, NULL);
     fclose(cf);

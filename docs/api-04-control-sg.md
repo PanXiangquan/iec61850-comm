@@ -75,7 +75,7 @@ int iec_control_operate(IecModel *model, const char *ref, const IecCtlCmd *cmd, 
 <details>
 <summary><code>iec_control_cancel</code> — Cancel：解除该 client_id 的选择</summary>
 
-Cancel：解除该 client_id 的选择。TimeActivatedOperate 尚未到点，或增强安全还在等过程值时，Cancel 中止这次执行并发 LastApplError，附加原因 Abortion-by-cancel。本地调用不核对 ctlVal；MMS Cancel 走 `iec_control_cancel_cmd`，SelectWithValue 或挂起 Operate 之后 ctlVal、ctlNum、Test、origin 必须一致。SCL Services 没开 ReadWrite 时返回 `IEC_ERR_STATE`。没写 Services 时开放。
+Cancel：解除该 client_id 的选择。对象未选择、也没有挂起的 TimeActivatedOperate 或增强安全等待时失败，附加原因 Object-not-selected。TimeActivatedOperate 尚未到点，或增强安全还在等过程值时，Cancel 中止这次执行并发 LastApplError，附加原因 Abortion-by-cancel。本地调用不核对 ctlVal；MMS Cancel 走 `iec_control_cancel_cmd`，SelectWithValue 或挂起 Operate 之后 ctlVal、ctlNum、Test、origin 必须一致。SCL Services 没开 ReadWrite 时返回 `IEC_ERR_STATE`。没写 Services 时开放。
 
 ```c
 int iec_control_cancel(IecModel *model, const char *ref, uint32_t client_id, int *add_cause);
@@ -96,7 +96,7 @@ int iec_control_cancel(IecModel *model, const char *ref, uint32_t client_id, int
 <details>
 <summary><code>iec_control_cancel_cmd</code> — 带完整控制参数的 Cancel</summary>
 
-带完整控制参数的 Cancel。SelectWithValue 之后，或 TimeActivatedOperate / operTimeout 挂起期间，ctlVal、ctlNum、Test 和 origin 必须与先前命令一致，否则附加原因 Inconsistent-parameters。SCL Services 没开 ReadWrite 时返回 `IEC_ERR_STATE`。没写 Services 时开放。
+带完整控制参数的 Cancel。对象未选择、也没有挂起执行时失败，附加原因 Object-not-selected。SelectWithValue 之后，或 TimeActivatedOperate / operTimeout 挂起期间，ctlVal、ctlNum、Test 和 origin 必须与先前命令一致，否则附加原因 Inconsistent-parameters。SCL Services 没开 ReadWrite 时返回 `IEC_ERR_STATE`。没写 Services 时开放。
 
 ```c
 int iec_control_cancel_cmd(IecModel *model, const char *ref, const IecCtlCmd *cmd, int *add_cause);

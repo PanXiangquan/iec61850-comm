@@ -128,10 +128,11 @@ IEC_API int iec_goose_set_id(IecModel *model, int index, const char *goid);
    GSESettings datSet 为 Fix 时同样失败。 */
 IEC_API int iec_goose_set_datset(IecModel *model, int index, const char *datset);
 /* 设置 GOOSE 62351-6 密钥。alg 见 IEC_SEC_*；alg 为 0 关闭。key_id 不能是 0。
-   打开后发布帧带扩展，decode/apply 校验 MAC。未设置时无签名帧行为不变。 */
+   打开后发布帧带扩展，decode/apply 校验 MAC。IEC_SEC_AES_GCM_128 同时加密 APDU。
+   未设置时无签名帧行为不变。 */
 IEC_API int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
 /* frame/len 是完整以太网帧。goid 写出 goID；st_num/sq_num 写出序号；
-   第一个布尔成员写入 bool_value，has_bool 表示是否找到。均可空。PDU 半截或不认识的标签失败。
+   第一个布尔成员写入 bool_value，has_bool 表示是否找到。均可空。PDU 半截失败。未知可选标签跳过。
    GoCBRef、DatSet、GoID 不能空，且只能是 ISO 646 可打印字符。同一字段只能出现一次。
    allData 里每个成员必须是一条 MMS Data。 */
 /* 解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员。 */

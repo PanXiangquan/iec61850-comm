@@ -2,7 +2,7 @@
 
 [语言 / Language](../../README.md) · **中文** | [English](README.en.md)
 
-每一个 `iec_*` 都用 **相同名字** 的 `DllImport`（`CallingConvention.Cdecl`）。已在 `Program.cs` 的 `Native` 里声明过的可直接 `Native.iec_xxx(...)`；其余把声明拷进 `Native` 再调。**不要自己实现协议。**
+每一个 `iec_*` 都用 **相同名字** 的 `DllImport`（`CallingConvention.Cdecl`）。`Program.cs` 的 `Native` 已声明全部 605 个公开接口，直接 `Native.iec_xxx(...)`。**不要自己实现协议。**
 
 参数见 [接口速查](../../docs/api-index.md)，枚举和结构体见 [类型](../../docs/types.md)。返回 0 成功，负数失败。ConfirmedError 与 DataAccessError 映射到 IEC_ERR_*，见类型文档里的错误码。
 
@@ -1915,7 +1915,7 @@ Native.iec_goose_set_datset(model.Handle, i, datset);
 
 #### `iec_goose_set_sec`
 
-作用：设置 GOOSE 62351-6 密钥；alg 为 0 关闭
+作用：设置 GOOSE 62351-6 密钥；AES-GCM 同时加密 APDU；alg 为 0 关闭
 
 ```csharp
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
@@ -2115,7 +2115,7 @@ iec_sv_publish(model.Handle, index);
 
 #### `iec_sv_set_sec`
 
-作用：设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同
+作用：设置采样值 62351-6 密钥；AES-GCM 同时加密 APDU；参数与 iec_goose_set_sec 相同
 
 ```csharp
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]

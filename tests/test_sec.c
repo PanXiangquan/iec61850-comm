@@ -1,4 +1,4 @@
-/* test_main.c：62351-4 ACSE 证书与 62351-6 GOOSE/SV 签名。 */
+/* test_main.c：62351-4 ACSE 证书与 62351-6 GOOSE/SV 签名和 APDU 加密。 */
 
 static void test_sec(const char *path) {
   IecModel *m = NULL;
@@ -61,6 +61,26 @@ static void test_sec(const char *path) {
   iec_goose_tick(m, 33000);
   expect(g_frames >= 1 && iec_goose_decode(g_frame, g_flen, id, sizeof(id), &st, &sq, &val, &has) == IEC_OK,
          "goose gmac decode");
+  expect(iec_goose_set_sec(m, IEC_SEC_AES_GCM_128, gkey, 16, 7) == IEC_OK, "goose sec gcm");
+  expect(iec_goose_apply(m, unsigned_fr, ulen) != IEC_OK, "goose apply unsigned while gcm");
+  g_frames = 0;
+  iec_node_set_bool(n, 1);
+  iec_goose_tick(m, 34000);
+  expect(g_frames >= 1 && g_flen > ulen, "goose gcm longer");
+  slen = g_flen;
+  memcpy(signed_fr, g_frame, slen);
+  {
+    const uint8_t *apdu = NULL;
+    size_t apdu_n = 0;
+    expect(iec_eth_apdu_body(signed_fr, slen, IEC_ETH_GOOSE, &apdu, &apdu_n) == IEC_OK && apdu && apdu_n &&
+               apdu[0] != 0x61,
+           "goose gcm apdu encrypted");
+  }
+  expect(iec_goose_decode(signed_fr, slen, id, sizeof(id), &st, &sq, &val, &has) == IEC_OK, "goose gcm decode");
+  expect(iec_goose_apply(m, signed_fr, slen) == IEC_OK, "goose gcm apply");
+  memcpy(bad, signed_fr, slen);
+  bad[slen - 1] ^= 0xff;
+  expect(iec_goose_decode(bad, slen, id, sizeof(id), &st, &sq, &val, &has) != IEC_OK, "goose gcm bad tag");
   expect(iec_goose_set_sec(m, 0, NULL, 0, 0) == IEC_OK, "goose sec off");
   expect(iec_goose_decode(unsigned_fr, ulen, id, sizeof(id), &st, &sq, &val, &has) == IEC_OK, "goose unsigned again");
 
@@ -88,6 +108,17 @@ static void test_sec(const char *path) {
   iec_node_set_float(n, 4.0f);
   expect(iec_sv_publish(m, 0) == IEC_OK, "sv gmac publish");
   expect(iec_sv_decode(g_frame, g_flen, id, sizeof(id), &smp, &sample, &sl) == IEC_OK, "sv gmac decode");
+  expect(iec_sv_set_sec(m, IEC_SEC_AES_GCM_128, gkey, 16, 9) == IEC_OK, "sv sec gcm");
+  iec_node_set_float(n, 5.0f);
+  expect(iec_sv_publish(m, 0) == IEC_OK, "sv gcm publish");
+  {
+    const uint8_t *apdu = NULL;
+    size_t apdu_n = 0;
+    expect(iec_eth_apdu_body(g_frame, g_flen, IEC_ETH_SV, &apdu, &apdu_n) == IEC_OK && apdu && apdu_n && apdu[0] != 0x60,
+           "sv gcm apdu encrypted");
+  }
+  expect(iec_sv_decode(g_frame, g_flen, id, sizeof(id), &smp, &sample, &sl) == IEC_OK, "sv gcm decode");
+  expect(iec_sv_apply(m, g_frame, g_flen) == IEC_OK, "sv gcm apply");
   expect(iec_sv_set_sec(m, 0, NULL, 0, 0) == IEC_OK, "sv sec off");
   iec_model_destroy(m);
   m = NULL;

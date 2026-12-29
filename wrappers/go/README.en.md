@@ -2,7 +2,7 @@
 
 [Language](../../README.md) · [中文](README.md) | **English**
 
-Load `libiec61850` with [purego](https://github.com/ebitengine/purego); **do not use cgo**. Bind every `iec_*` with `purego.RegisterLibFunc(&fn, handle, "iec_xxx")`; the third argument must be the C export name. Write C `int` as `int32`.
+Load `libiec61850` with [purego](https://github.com/ebitengine/purego); **do not use cgo**. `iec61850.go` already binds all 605 public APIs with `purego.RegisterLibFunc`. Call `Load()` first, then the existing `Model` methods or the `IecXxx` function variables that match the C names. Write C `int` as `int32`.
 
 Parameters: [API index](../../docs/en/api-index.md). Enums and structs: [Types](../../docs/en/types.md). Return 0 on success, a negative value on failure. ConfirmedError and DataAccessError map to IEC_ERR_*; see error codes in the types document.
 
@@ -1747,7 +1747,7 @@ purego.RegisterLibFunc(&fnGooseSetDatset, handle, "iec_goose_set_datset")
 
 #### `iec_goose_set_sec`
 
-Purpose: Set the GOOSE 62351-6 key; alg 0 turns it off
+Purpose: Set the GOOSE 62351-6 key; AES-GCM also encrypts the APDU; alg 0 turns it off
 
 ```go
 var fnGooseSetSec func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32
@@ -1933,7 +1933,7 @@ purego.RegisterLibFunc(&fnSvPublish, handle, "iec_sv_publish")
 
 #### `iec_sv_set_sec`
 
-Purpose: Set the sampled-value 62351-6 key; same parameters as iec_goose_set_sec
+Purpose: Set the sampled-value 62351-6 key; AES-GCM also encrypts the APDU; same parameters as iec_goose_set_sec
 
 ```go
 var fnSvSetSec func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32

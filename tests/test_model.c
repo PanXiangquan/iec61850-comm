@@ -169,6 +169,9 @@ static void test_model(const char *path) {
     expect(im && iec_model_load_memory(im, xml, strlen(xml)) == IEC_OK, "stSeld load");
     seld = im ? iec_model_find(im, "XLD0/CSWI1.Pos.stSeld") : NULL;
     expect(seld && iec_node_get_bool(seld, &v) == IEC_OK && v == 0, "stSeld idle");
+    expect(im && iec_control_cancel(im, "XLD0/CSWI1.Pos", 1, &cause) != IEC_OK &&
+               cause == IEC_CAUSE_OBJECT_NOT_SELECTED,
+           "cancel idle");
     {
       static const uint8_t on[] = {0x83, 0x82, 0x00, 0x01, 0x01};
       expect(im && iec_model_data_write(im, "XLD0", "CSWI1$ST$Pos$stSeld", on, sizeof(on)) != IEC_OK, "stSeld write denied");

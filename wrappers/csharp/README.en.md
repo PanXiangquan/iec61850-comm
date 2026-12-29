@@ -2,7 +2,7 @@
 
 [Language](../../README.md) · [中文](README.md) | **English**
 
-Every `iec_*` uses a `DllImport` of the **same name** (`CallingConvention.Cdecl`). Symbols already declared in `Native` in `Program.cs` can be called as `Native.iec_xxx(...)`; copy any remaining declarations into `Native` and then call them. **Do not implement the protocol yourself.**
+Every `iec_*` uses a `DllImport` of the **same name** (`CallingConvention.Cdecl`). `Native` in `Program.cs` already declares all 605 public APIs; call `Native.iec_xxx(...)`. **Do not implement the protocol yourself.**
 
 Parameters: [API index](../../docs/en/api-index.md). Enums and structs: [Types](../../docs/en/types.md). Return 0 on success, a negative value on failure. ConfirmedError and DataAccessError map to IEC_ERR_*; see error codes in the types document.
 
@@ -1915,7 +1915,7 @@ Native.iec_goose_set_datset(model.Handle, i, datset);
 
 #### `iec_goose_set_sec`
 
-Purpose: Set the GOOSE 62351-6 key; alg 0 turns it off
+Purpose: Set the GOOSE 62351-6 key; AES-GCM also encrypts the APDU; alg 0 turns it off
 
 ```csharp
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
@@ -2115,7 +2115,7 @@ iec_sv_publish(model.Handle, index);
 
 #### `iec_sv_set_sec`
 
-Purpose: Set the sampled-value 62351-6 key; same parameters as iec_goose_set_sec
+Purpose: Set the sampled-value 62351-6 key; AES-GCM also encrypts the APDU; same parameters as iec_goose_set_sec
 
 ```csharp
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]

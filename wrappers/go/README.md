@@ -2,7 +2,7 @@
 
 [语言 / Language](../../README.md) · **中文** | [English](README.en.md)
 
-用 [purego](https://github.com/ebitengine/purego) 加载 `libiec61850`，**不用 cgo**。每一个 `iec_*` 都用 `purego.RegisterLibFunc(&fn, handle, "iec_xxx")` 绑定，第三个参数必须是 C 导出名。C 的 `int` 写成 `int32`。
+用 [purego](https://github.com/ebitengine/purego) 加载 `libiec61850`，**不用 cgo**。`iec61850.go` 已用 `purego.RegisterLibFunc` 绑定全部 605 个公开接口。先调 `Load()`，再调已有 `Model` 方法，或调与 C 名对应的 `IecXxx` 函数变量。C 的 `int` 写成 `int32`。
 
 参数见 [接口速查](../../docs/api-index.md)，枚举和结构体见 [类型](../../docs/types.md)。返回 0 成功，负数失败。ConfirmedError 与 DataAccessError 映射到 IEC_ERR_*，见类型文档里的错误码。
 
@@ -1747,7 +1747,7 @@ purego.RegisterLibFunc(&fnGooseSetDatset, handle, "iec_goose_set_datset")
 
 #### `iec_goose_set_sec`
 
-作用：设置 GOOSE 62351-6 密钥；alg 为 0 关闭
+作用：设置 GOOSE 62351-6 密钥；AES-GCM 同时加密 APDU；alg 为 0 关闭
 
 ```go
 var fnGooseSetSec func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32
@@ -1933,7 +1933,7 @@ purego.RegisterLibFunc(&fnSvPublish, handle, "iec_sv_publish")
 
 #### `iec_sv_set_sec`
 
-作用：设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同
+作用：设置采样值 62351-6 密钥；AES-GCM 同时加密 APDU；参数与 iec_goose_set_sec 相同
 
 ```go
 var fnSvSetSec func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32

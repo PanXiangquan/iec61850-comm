@@ -396,7 +396,7 @@ int iec_goose_set_datset(IecModel *model, int index, const char *datset);
 <details>
 <summary><code>iec_goose_set_sec</code> — Set the GOOSE 62351-6 key; alg 0 turns it off</summary>
 
-Set the GOOSE 62351-6 key. `alg` is an `IEC_SEC_*` value; `alg` 0 turns it off. `key_id` must not be 0. HMAC keys are 32 bytes; AES-GMAC-128 keys are 16 bytes. After it is on, published frames carry an Ethernet extension, and `decode`/`apply` verify the MAC. Unsigned frames keep the previous behaviour when the key is not set. If this side has a key, `apply` rejects unsigned frames.
+Set the GOOSE 62351-6 key. `alg` is an `IEC_SEC_*` value; `alg` 0 turns it off. `key_id` must not be 0. HMAC keys are 32 bytes; AES-GMAC-128 and AES-GCM-128 keys are 16 bytes. After it is on, published frames carry an Ethernet extension, and `decode`/`apply` verify the MAC. `IEC_SEC_AES_GCM_128` also encrypts the APDU, which is decrypted before parsing. Unsigned frames keep the previous behaviour when the key is not set. If this side has a key, `apply` rejects unsigned frames.
 
 ```c
 int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
@@ -405,7 +405,7 @@ int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n
 | Parameter | Direction | Type | Description |
 |------|------|------|------|
 | `model` | in | `IecModel *` | Model handle. |
-| `alg` | in | `int` | `IEC_SEC_HMAC_SHA256_128`, `IEC_SEC_HMAC_SHA256`, `IEC_SEC_AES_GMAC_128`; 0 turns it off. |
+| `alg` | in | `int` | `IEC_SEC_HMAC_SHA256_128`, `IEC_SEC_HMAC_SHA256`, `IEC_SEC_AES_GMAC_128`, `IEC_SEC_AES_GCM_128`; 0 turns it off. |
 | `key` | in | `const uint8_t *` | Key. May be empty when turning off. |
 | `key_n` | in | `size_t` | Key length. |
 | `key_id` | in | `uint32_t` | Key identifier; must not be 0. |
@@ -483,7 +483,7 @@ int iec_goose_live(const IecModel *model, int index);
 <details>
 <summary><code>iec_goose_decode</code> — Decode a GOOSE Ethernet frame: application identifier, state number, retransmission number, first boolean member</summary>
 
-Decode a GOOSE Ethernet frame: application identifier, state number, retransmission number, first boolean member. Fails on a truncated PDU, a length mismatch, or an unknown tag. security [12] inside the PDU is skipped. If the frame carries a 62351-6 Ethernet extension, the MAC must verify against a registered key or the call fails. GoCBRef, DatSet, and GoID must not be empty and may contain only ISO 646 printable characters. On publish, DatSet is written as domain/LN$data-set name. Each field may appear only once. Each member in allData must be one MMS Data.
+Decode a GOOSE Ethernet frame: application identifier, state number, retransmission number, first boolean member. Fails on a truncated PDU or a length mismatch. Unknown optional tags are skipped. security [12] inside the PDU is skipped. If the frame carries a 62351-6 Ethernet extension, the MAC must verify against a registered key or the call fails. An encrypted APDU is decrypted before parsing. confRev may be 0. GoCBRef, DatSet, and GoID must not be empty and may contain only ISO 646 printable characters. On publish, DatSet is written as domain/LN$data-set name. Each field may appear only once. Each member in allData must be one MMS Data.
 
 ```c
 int iec_goose_decode(const uint8_t *frame, size_t len, char *goid, size_t goid_cap, uint32_t *st_num, uint32_t *sq_num, int *bool_value, int *has_bool);
@@ -772,7 +772,7 @@ int iec_sv_publish(IecModel *model, int index);
 <details>
 <summary><code>iec_sv_set_sec</code> — Set the sampled-value 62351-6 key; same parameters as iec_goose_set_sec</summary>
 
-Set the sampled-value 62351-6 key. Parameters match `iec_goose_set_sec`. After it is on, `iec_sv_publish` adds an Ethernet extension, and `decode`/`apply` verify the MAC. Unsigned frames keep the previous behaviour when the key is not set. If this side has a key, `apply` rejects unsigned frames.
+Set the sampled-value 62351-6 key. Parameters match `iec_goose_set_sec`. After it is on, `iec_sv_publish` adds an Ethernet extension, and `decode`/`apply` verify the MAC. `IEC_SEC_AES_GCM_128` also encrypts the APDU. After an encrypted frame is opened, `sample` points at a thread-local buffer that stays valid until the next sampled-value decode on this thread. Unsigned frames keep the previous behaviour when the key is not set. If this side has a key, `apply` rejects unsigned frames.
 
 ```c
 int iec_sv_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
@@ -1229,7 +1229,7 @@ int iec_sv_gmid(const IecModel *model, int index, uint8_t gm_id[8]);
 <details>
 <summary><code>iec_sv_decode</code> — Decode a sampled-value Ethernet frame: sample identifier, sample count, sample content</summary>
 
-Decode a sampled-value Ethernet frame: sample identifier, sample count, sample content. Fails on a truncated frame or an unknown tag. Must carry noASDU, svID, smpCnt, confRev, and seqData. svID must not be empty; if DatSet is present it must not be empty. Both may contain only ISO 646 printable characters. Each field may appear only once.
+Decode a sampled-value Ethernet frame: sample identifier, sample count, sample content. Fails on a truncated frame or an unknown tag. Must carry noASDU, svID, smpCnt, confRev, and seqData. If the frame carries a 62351-6 Ethernet extension, the MAC must verify against a registered key or the call fails. An encrypted APDU is decrypted before parsing; `sample` then points at a thread-local buffer that stays valid until the next sampled-value decode on this thread. svID must not be empty; if DatSet is present it must not be empty. Both may contain only ISO 646 printable characters. Each field may appear only once.
 
 ```c
 int iec_sv_decode(const uint8_t *frame, size_t len, char *svid, size_t svid_cap, uint16_t *smp_cnt, const uint8_t **sample, size_t *sample_len);

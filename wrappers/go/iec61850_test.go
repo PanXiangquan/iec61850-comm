@@ -29,7 +29,7 @@ func TestLoad(t *testing.T) {
 	if err != nil || !v {
 		t.Fatalf("bool %v %v", v, err)
 	}
-	if m.ReportCount() != 4 || m.GooseCount() != 1 || m.SvCount() != 1 {
+	if m.ReportCount() != 5 || m.GooseCount() != 1 || m.SvCount() != 2 {
 		t.Fatalf("reports %d goose %d sv %d", m.ReportCount(), m.GooseCount(), m.SvCount())
 	}
 }

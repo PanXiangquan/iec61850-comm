@@ -68,7 +68,7 @@ There are **605** public APIs. That list is the full manual. One project uses on
 | MMS / ACSE certificates (IEC 62351-4) | Optional. `iec_server_set_acse_cert` / `iec_client_set_acse_cert` |
 | Station GOOSE Ethernet `0x88B8` | Yes. MAC/VLAN/APPID come from SCL |
 | Sampled values Ethernet `0x88BA` | Yes |
-| GOOSE/SV signatures (IEC 62351-6) | Optional. `iec_goose_set_sec` / `iec_sv_set_sec` |
+| GOOSE/SV signatures and APDU encryption (IEC 62351-6) | Optional. `iec_goose_set_sec` / `iec_sv_set_sec` |
 | R-GOOSE / R-SMV, 8-2, 104, SNTP, CLNP/X.25 | No |
 
 ---
@@ -202,7 +202,7 @@ int main(void) {
 
 ## How each language calls the library
 
-Public functions are all in C: every `IEC_API` in [`include/iec61850/iec61850.h`](include/iec61850/iec61850.h) (parameter tables: [API index](docs/en/api-index.md)). C++ / C# / Go / Java **load the same shared library** and do not reimplement MMS. If a thin wrapper has not bound a symbol yet, declare the same `iec_*` as described in that language document. **Do not implement the protocol yourself.**
+Public functions are all in C: every `IEC_API` in [`include/iec61850/iec61850.h`](include/iec61850/iec61850.h) (parameter tables: [API index](docs/en/api-index.md)). C++ / C# / Go / Java **load the same shared library** and do not reimplement MMS. The C#, Go, and Java wrappers already bind all 605 public APIs; call the same `iec_*`. **Do not implement the protocol yourself.**
 
 <h3 id="pick-apis-by-task">Pick APIs by task</h3>
 
@@ -359,5 +359,5 @@ Shortest C path: `iec_model_create` → `iec_model_load_file` → `iec_model_fin
 - Interoperability certificates with third-party stacks, and IEC 61850-10 laboratory programs. `ctest` covers this library against itself, checked against 7-2/8-1 semantics.
 - Dual-network switchover policy, virtual-terminal CRC (not an 8-1 frame field).
 - IEC 61850-8-2, IEC 60870-5-104, R-GOOSE/R-SMV, SNTP, NIC capture, SQLite, HTTP/JSON, generating C from SCD: other transports or demo glue, not this library.
-- IEC 62351-3 MMS TLS is optional (Windows Schannel / optional OpenSSL). mbedtls is not bundled. Station GOOSE/SV multicast still does not use TLS. IEC 62351-4 ACSE certificates and IEC 62351-6 GOOSE/SV signatures are optional; the caller supplies certificates and keys.
+- IEC 62351-3 MMS TLS is optional (Windows Schannel / optional OpenSSL). mbedtls is not bundled. Station GOOSE/SV multicast still does not use TLS. IEC 62351-4 ACSE certificates and IEC 62351-6 GOOSE/SV signatures and APDU encryption are optional; the caller supplies certificates and keys.
 - Protection, inverters, governors, screens: vendor application code that calls this library.

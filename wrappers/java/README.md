@@ -2,7 +2,7 @@
 
 [语言 / Language](../../README.md) · **中文** | [English](README.en.md)
 
-JDK 17 incubator foreign。每一个 `iec_*` 都在 `Native.java` 用 `down(linker, "iec_xxx", MethodType, FunctionDescriptor)` 绑定，**名字与 C 一致**。句柄 `MemoryAddress`；`int *` 用 4 字节 `MemorySegment`；字符串 `CLinker.toCString` / `toJavaString`。
+JDK 17 incubator foreign。`Native.java` 已用 `down(linker, "iec_xxx", MethodType, FunctionDescriptor)` 绑定全部 605 个公开接口，**C 导出名不变**。句柄 `MemoryAddress`；`int *` 用 4 字节 `MemorySegment`；字符串 `CLinker.toCString` / `toJavaString`。
 
 参数见 [接口速查](../../docs/api-index.md)，枚举和结构体见 [类型](../../docs/types.md)。返回 0 成功，负数失败。ConfirmedError 与 DataAccessError 映射到 IEC_ERR_*，见类型文档里的错误码。
 
@@ -34,170 +34,10 @@ try (Model model = new Model(); Server server = new Server(model); Client client
 
 ```java
 // 作用：安装诊断日志挂钩；fn 为空则库不再上报
-// C: __declspec(dllexport)
-#elif defined(_WIN32) && defined(IEC61850_DLL)
-#define IEC_API __declspec(dllimport)
-#else
-#define IEC_API
-#endif
-
-#define IEC_OK 0
-/* 成功。 */
-#define IEC_ERR -1
-/* 未分类失败。 */
-#define IEC_ERR_ARG -2
-/* 参数为空或越界。 */
-#define IEC_ERR_NOMEM -3
-/* 内存不足。 */
-#define IEC_ERR_PARSE -4
-/* SCL 或报文无法解析。 */
-#define IEC_ERR_NOT_FOUND -5
-/* 找不到对象。 */
-#define IEC_ERR_TYPE -6
-/* 数据类型不符。 */
-#define IEC_ERR_STATE -7
-/* 当前状态不允许该操作，例如未使能就编码报告。 */
-#define IEC_ERR_TIMEOUT -8
-/* 超时。 */
-#define IEC_ERR_IO -9
-/* 套接字或文件读写失败。 */
-#define IEC_ERR_REJECT -10
-/* 对端或控制回调拒绝。 */
-
-#define IEC_KA_IDLE 20
-/* TCP keepalive 空闲秒，装置/主站共用缺省。 */
-#define IEC_KA_INTVL 5
-/* keepalive 探测间隔秒。 */
-#define IEC_KA_CNT 2
-/* keepalive 探测次数。 */
-
-/* 标签/枚举按层分文件：同一数值（如 0x83）在 GOOSE、SV、MMS Data 里名字不同。
-   仍只需 #include "iec61850/iec61850.h"；也可只含某一层。 */
-#include "comm/iec_asn.h"
-#include "mms/iec_osi.h"
-#include "mms/iec_mms.h"
-#include "goose/iec_goose.h"
-#include "sv/iec_sv.h"
-#include "comm/iec_eth.h"
-#include "acsi/iec_ctl.h"
-#include "comm/iec_fc.h"
-#include "comm/iec_kind.h"
-#include "acsi/iec_rpt.h"
-
-/* 不透明句柄。调用方不能访问内部字段。 */
-typedef struct IecModel IecModel;
-typedef struct IecNode IecNode;
-typedef struct IecServer IecServer;
-typedef struct IecClient IecClient;
-
-/* 一次控制命令。bool 和 dbpos 哪一个有效，由对应的 *_valid 决定。 */
-typedef struct IecCtlCmd {
-  int service;           /* IEC_CTL_SELECT、OPERATE 或 CANCEL。 */
-  int test;              /* 非 0 表示测试，不改状态值。 */
-  int bool_valid;        /* 非 0 表示 ctlVal 是布尔。 */
-  int bool_value;        /* 布尔控制值。 */
-  int dbpos_valid;       /* 非 0 表示 ctlVal 是双点。 */
-  int dbpos;             /* 双点位置：2 合，1 分。 */
-  uint8_t ctl_num;       /* 控制序号 ctlNum。 */
-  int or_cat;            /* origin.orCat，见 IEC_ORCAT_*。 */
-  int or_len;            /* orIdent 有效字节数。 */
-  uint8_t or_ident[64];  /* 命令来源标识 origin.orIdent，八位组 */
-  uint8_t t[8];          /* 命令时间 T */
-  int check_valid;       /* 非 0 表示带了 Check。 */
-  uint32_t check_bits;   /* Check。bit0 同期，bit1 联锁。栈不判，交给 IecCtlFn。 */
-  int oper_tm_valid;     /* 非 0 表示 TimeActivatedOperate，时间在 oper_tm */
-  uint8_t oper_tm[8];    /* 激活时刻，8 字节 UTC */
-  uint32_t client_id;    /* 区分选择对象的客户端。 */
-  const char *ref;       /* 对象引用，形如 domain/LN.DO。 */
-} IecCtlCmd;
-
-/* GetBRCBValues / GetURCBValues。item 是 LN$BR$名 或 LN$RP$名。 */
-typedef struct IecRcbInfo {
-  char rpt_id[512];    /* 报告标识 RptID。缺省可含域名 */
-  char datset[512];    /* 关联数据集 DatSet */
-  int enabled;         /* 是否使能 RptEna */
-  int buffered;        /* 非 0 表示缓冲报告 BRCB */
-  uint32_t conf_rev;   /* 配置版本 ConfRev */
-  uint32_t buf_tm;     /* 缓冲时间 BufTm，毫秒 */
-  uint32_t intg_pd;    /* 完整性周期 IntgPd，毫秒 */
-  uint32_t optflds;    /* 可选字段 OptFlds 位串 */
-  uint32_t trgops;     /* 触发选项 TrgOps 位串 */
-} IecRcbInfo;
-
-/* GetGoCBValues。item 是 LN$GO$名。含 DstAddress（PHYCOMADDR）。 */
-typedef struct IecGoCbInfo {
-  char go_id[256];     /* GOOSE 应用标识 GoID */
-  char datset[512];    /* 关联数据集名 DatSet */
-  int enabled;         /* 是否发布 GoEna */
-  int nds_com;         /* 需要组态 NdsCom */
-  uint32_t conf_rev;   /* 配置版本 ConfRev */
-  uint32_t min_ms;     /* 最短重传间隔 MinTime，毫秒 */
-  uint32_t max_ms;     /* 稳定后重传间隔 MaxTime，毫秒 */
-  uint8_t mac[6];      /* 目的 MAC */
-  uint8_t prio;        /* VLAN 优先级 */
-  uint16_t vlan;       /* VLAN，0 表示不带 */
-  uint16_t appid;      /* 应用标识 APPID */
-  int fixed_offs;      /* 第 2.1 版起：GOOSE 整数是否定长编码 */
-} IecGoCbInfo;
-
-/* GetMSVCBValues。item 是 LN$MS$名。含 DstAddress。 */
-typedef struct IecSvCbInfo {
-  char sv_id[256];     /* 采样标识 MsvID / UsvID */
-  char datset[512];    /* 关联数据集名 DatSet */
-  int enabled;         /* 是否发布 SvEna */
-  uint32_t conf_rev;   /* 配置版本 ConfRev */
-  uint32_t smp_rate;   /* 采样率 SmpRate，本库与 SCL smpRate 同一字段 */
-  uint32_t smp_mod;    /* 采样模式 SmpMod：0 按周波，1 按秒，2 按秒无同步要求 */
-  uint32_t smp_synch;  /* 同步标识 SmpSynch：0 未同步，1 本地，2 全局 */
-  uint8_t mac[6];      /* 目的 MAC；单播 USVCB 不是组播地址 */
-  uint8_t prio;        /* VLAN 优先级 */
-  uint16_t vlan;       /* VLAN 号 */
-  uint16_t appid;      /* 应用标识 APPID */
-} IecSvCbInfo;
-
-/* GetSGCBValues。item 固定是 LN$SP$SGCB。 */
-typedef struct IecSgCbInfo {
-  uint32_t num;        /* 定值组个数 NumOfSG */
-  uint32_t act;        /* 当前激活组 ActSG，从 1 起 */
-  uint32_t edit;       /* 正在编辑的组 EditSG，0 表示没有 */
-  uint8_t lact_tm[8];  /* 最近一次切换激活组的 UTC（LActTm） */
-} IecSgCbInfo;
-
-/* GetLCBValues。item 是 LN$LG$名。 */
-typedef struct IecLcbInfo {
-  char datset[512];    /* 关联数据集名 DatSet */
-  char log_ref[512];   /* 日志引用 LogRef */
-  int enabled;         /* 是否记日志 LogEna */
-  uint32_t trgops;     /* 触发选项 TrgOps */
-  uint32_t intg_pd;    /* 完整性周期 IntgPd，毫秒 */
-  uint32_t buf_tm;     /* 缓冲时间 BufTm，毫秒 */
-  uint32_t optflds;    /* 日志条目可选字段，8 位 */
-} IecLcbInfo;
-
-/* 控制回调。user 是挂钩时传入的指针；cmd 是本次命令；add_cause 由回调填写附加原因。
-   返回非 0 表示拒绝。 */
-typedef int (*IecCtlFn)(void *user, const IecCtlCmd *cmd, int *add_cause);
-/* GOOSE 或采样值发出一帧时调用。user 是挂钩指针；frame/len 是完整以太网帧。 */
-typedef void (*IecFrameFn)(void *user, const uint8_t *frame, size_t len);
-/* 数据变化回调。user 是挂钩指针；node 是变化的叶子；reason 是 IEC_TRG_* 组合。 */
-typedef void (*IecDataFn)(void *user, IecNode *node, int reason);
-/* 关联建立或拆除。connected 非 0 为已关联；client_id 与控制里同一编号。 */
-typedef void (*IecAssocFn)(void *user, uint32_t client_id, int connected);
-
-/* 诊断日志。库自己不写文件、不打印控制台。
-   成功/失败仍以函数返回值（IEC_OK / IEC_ERR_*）为准；日志只给调用方看现场。
-   挂钩为空时全部丢弃。挂钩在调用该接口的同一线程执行。
-   level 见 IEC_LOG_*；api 是 C 函数名；file/line 是库源码位置；msg 是说明。 */
-enum {
-  IEC_LOG_ERROR = 1, /* 失败，对应返回负数 */
-  IEC_LOG_WARN = 2,  /* 可恢复，如连接满、超时 */
-  IEC_LOG_INFO = 3,  /* 装模型、监听、关联等关键步骤 */
-  IEC_LOG_DEBUG = 4  /* 报文级细节，热路径默认不上报 */
-};
-typedef void (*IecLogFn)(void *user, int level, const char *api, const char *file, int line, const char *msg);
-/* 安装日志挂钩。fn 为 NULL 表示库不再上报。user 原样传给 fn。 */
-IEC_API void iec_set_log_hook(IecLogFn fn, void *user);
-down(linker, "iec_set_log_hook", MethodType.methodType(/* 按上表映射 */), FunctionDescriptor.of(/* C_INT / C_POINTER / C_VOID */));
+// C: void iec_set_log_hook(IecLogFn fn, void *user);
+down(linker, "iec_set_log_hook",
+        MethodType.methodType(void.class, MemoryAddress.class, MemoryAddress.class),
+        FunctionDescriptor.ofVoid(CLinker.C_POINTER, CLinker.C_POINTER));
 ```
 
 调用：`invokeExact` 传入 `MemoryAddress` 句柄；出参 `int*` 先 `MemorySegment.allocateNative(4, scope)`。
@@ -2150,7 +1990,7 @@ down(linker, "iec_goose_set_datset", MethodType.methodType(/* 按上表映射 */
 
 #### `iec_goose_set_sec`
 
-作用：设置 GOOSE 62351-6 密钥；alg 为 0 关闭
+作用：设置 GOOSE 62351-6 密钥；AES-GCM 同时加密 APDU；alg 为 0 关闭
 
 ```java
 // C: int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
@@ -2370,7 +2210,7 @@ down(linker, "iec_sv_publish", MethodType.methodType(/* 按上表映射 */), Fun
 
 #### `iec_sv_set_sec`
 
-作用：设置采样值 62351-6 密钥；参数与 iec_goose_set_sec 相同
+作用：设置采样值 62351-6 密钥；AES-GCM 同时加密 APDU；参数与 iec_goose_set_sec 相同
 
 ```java
 // C: int iec_sv_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);

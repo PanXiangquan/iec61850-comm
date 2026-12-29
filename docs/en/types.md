@@ -274,6 +274,7 @@ Matches IEC 61850-7-3 / 8-1. bit0 is the first bit on the wire. Maintenance sets
 | `IEC_SEC_HMAC_SHA256_128` | 1 | HMAC-SHA256 truncated to 16 bytes; 32-byte key. |
 | `IEC_SEC_HMAC_SHA256` | 2 | Full 32-byte HMAC-SHA256; 32-byte key. |
 | `IEC_SEC_AES_GMAC_128` | 3 | AES-GMAC-128; 16-byte key. |
+| `IEC_SEC_AES_GCM_128` | 4 | AES-128-GCM: encrypts the APDU and uses the tag as the MAC; 16-byte key. |
 
 ---
 
