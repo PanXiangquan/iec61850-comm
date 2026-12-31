@@ -1,4 +1,6 @@
 /* test_main.c：GOOSE 与采样值测试。 */
+static void test_sub_peer(const char *path);
+static void test_gold_frames(const char *path);
 
 /* 短 BER：标签 + 长度 + 内容。长度须小于 128。 */
 static int goose_put(uint8_t *dst, size_t cap, size_t *n, uint8_t tag, const void *v, size_t vn) {
@@ -119,6 +121,46 @@ static void test_goose_sv(const char *path) {
   expect(iec_edition_mms_superset(IEC_EDITION_2_2, IEC_EDITION_2) != 0, "mms superset");
   expect(iec_edition_wire_compat(IEC_EDITION_2_1, IEC_EDITION_2_2) != 0, "wire 2.1=2.2");
   expect(iec_edition_wire_compat(IEC_EDITION_1, IEC_EDITION_2_1) == 0, "wire ed1!=ed2.1");
+  expect(strcmp(iec_edition_ns(IEC_EDITION_2_2), "IEC 61850-6:2007C5") == 0, "edition ns Ed2.2");
+  expect(iec_edition_from_name("2007C5") == IEC_EDITION_2_2, "from name 2007C5");
+  expect(iec_edition_from_name("2007B5") == IEC_EDITION_2_2, "from name 2007B5");
+  {
+    FILE *fp = fopen(path, "rb");
+    char *xml = NULL;
+    long sz = 0;
+    IecModel *ed = iec_model_create();
+    expect(fp != NULL && ed != NULL, "ed22 open");
+    if (fp && ed) {
+      fseek(fp, 0, SEEK_END);
+      sz = ftell(fp);
+      fseek(fp, 0, SEEK_SET);
+      xml = (char *)malloc((size_t)sz + 1);
+      expect(xml && fread(xml, 1, (size_t)sz, fp) == (size_t)sz, "ed22 read");
+      if (xml) {
+        char *rel, *scl;
+        xml[sz] = 0;
+        rel = strstr(xml, "release=\"4\"");
+        if (rel) memcpy(rel, "release=\"5\"", 11);
+        scl = strstr(xml, "<SCL ");
+        if (scl) {
+          /* 在根元素插入 uuid，验证 Ed2.2 属性可装入 */
+          char *ins = (char *)malloc((size_t)sz + 64);
+          if (ins) {
+            size_t off = (size_t)(scl - xml) + 5;
+            memcpy(ins, xml, off);
+            memcpy(ins + off, "uuid=\"ed22-demo\" ", 17);
+            memcpy(ins + off + 17, xml + off, (size_t)sz - off + 1);
+            expect(iec_model_load_memory(ed, ins, strlen(ins)) == IEC_OK, "ed22 uuid load");
+            expect(iec_model_scl_edition(ed) == IEC_EDITION_2_2, "ed22 scl edition");
+            free(ins);
+          }
+        }
+        free(xml);
+      }
+      fclose(fp);
+    }
+    iec_model_destroy(ed);
+  }
   {
     char longv[80], got[80], too[260];
     memset(longv, 'V', 70);
@@ -749,6 +791,9 @@ static void test_goose_sv(const char *path) {
       IecGoCbInfo gi;
       int live = 0;
       int32_t cr = 0;
+      expect(gref && iec_node_set_vis(gref, "DEMOLD0/LLN0$GO$gcb2") == IEC_OK, "lgos gocbref gcb2");
+      iec_watch_refresh(m);
+      expect(stn && iec_node_get_bool(stn, &live) == IEC_OK && live == 0, "lgos gcb2 does not match gcb");
       expect(gref && iec_node_set_vis(gref, "DEMOLD0/LLN0$GO$gcb") == IEC_OK, "lgos gocbref");
       iec_watch_refresh(m);
       expect(stn && iec_node_get_bool(stn, &live) == IEC_OK && live == 1, "lgos St after goose");
@@ -838,7 +883,7 @@ static void test_goose_sv(const char *path) {
     uint8_t extra[2048];
     size_t el = 0;
     expect(frame_append_empty(g_frame, g_flen, 0x88, 0xBA, 0x60, 0xA3, extra, sizeof(extra), &el) == 0 &&
-               iec_sv_decode(extra, el, id, sizeof(id), &smp, &sample, &sl) != IEC_OK,
+               iec_sv_decode(extra, el, id, sizeof(id), &smp, &sample, &sl) == IEC_OK,
            "sv unknown tag");
   }
   {
@@ -897,7 +942,31 @@ static void test_goose_sv(const char *path) {
       expect(iec_sv_decode_n(g_frame, g_flen, as1, 4, &n1) == IEC_OK && n1 == 1, "sv ed1 asdu");
       expect(as1[0].has_mod == 0, "ed1 no smpMod");
       expect(as1[0].has_gm == 0, "ed1 no gmIdentity");
+      expect(as1[0].smp_synch <= 2, "ed1 smpSynch");
       expect(iec_model_set_edition_name(m, "Ed2.1") == IEC_OK, "sv back ed2.1");
+    }
+    {
+      uint8_t simtlv[] = {0x87, 0x01};
+      uint8_t ndstlv[] = {0x89, 0x01};
+      uint16_t smp0 = smp;
+      size_t sl0 = sl;
+      expect(iec_goose_enable(m, 0, 0) == IEC_OK, "goose stop ed1");
+      expect(iec_model_set_edition_name(m, "Ed1") == IEC_OK, "goose ed1");
+      expect(iec_goose_enable(m, 0, 1) == IEC_OK, "goose ena ed1");
+      g_frames = 0;
+      iec_node_set_bool(iec_model_find(m, "DEMOLD0/GGIO1.Ind1.stVal"), 0);
+      iec_goose_tick(m, 25000);
+      expect(g_frames >= 1, "goose ed1 sent");
+      expect(!find_pat(g_frame, g_flen, simtlv, sizeof(simtlv)), "ed1 no simulation");
+      expect(!find_pat(g_frame, g_flen, ndstlv, sizeof(ndstlv)), "ed1 no ndsCom");
+      expect(iec_goose_decode(g_frame, g_flen, id, sizeof(id), &st, &sq, &val, &has) == IEC_OK, "ed1 goose decode");
+      expect(iec_goose_enable(m, 0, 0) == IEC_OK, "goose stop ed1 back");
+      expect(iec_model_set_edition_name(m, "Ed2.1") == IEC_OK, "goose back ed2.1");
+      expect(iec_goose_enable(m, 0, 1) == IEC_OK, "goose ena ed2.1");
+      expect(iec_sv_publish(m, 0) == IEC_OK, "sv republish after goose ed1");
+      expect(iec_sv_decode(g_frame, g_flen, id, sizeof(id), &smp, &sample, &sl) == IEC_OK, "sv decode after goose ed1");
+      smp = smp0;
+      sl = sl0;
     }
     expect(as[0].has_refr, "sv asdu refrTm");
     expect(strcmp(as[0].datset, "DEMOLD0/LLN0$dsMeas") == 0, "sv asdu datSet mms");
@@ -1069,5 +1138,93 @@ static void test_goose_sv(const char *path) {
   iec_goose_tick(m, 28000);
   expect(iec_goose_live(m, 0) == 0, "goose tal expire");
   iec_model_destroy(m);
+  test_gold_frames(path);
+  test_sub_peer(path);
+}
+
+/* 黄金 GOOSE/SV 帧：不经过本库发布器，按固定字节解码。 */
+static void test_gold_frames(const char *path) {
+  char p[512];
+  uint8_t frame[256];
+  size_t n = 0;
+  char id[64];
+  uint32_t st = 0, sq = 0;
+  int val = 0, has = 0;
+  uint16_t smp = 0;
+  const uint8_t *sample = NULL;
+  size_t sl = 0;
+  if (!path || sib_path(path, "gold/goose.hex", p, sizeof(p)) != 0) return;
+  expect(load_hex(p, frame, sizeof(frame), &n) == 0, "gold goose hex");
+  expect(n > 22 && frame[12] == 0x88 && frame[13] == 0xB8, "gold goose ethertype");
+  expect(iec_goose_decode(frame, n, id, sizeof(id), &st, &sq, &val, &has) == IEC_OK, "gold goose decode");
+  expect(strcmp(id, "gcb1") == 0 && st == 1 && sq == 0 && has == 1 && val == 1, "gold goose fields");
+  expect(n > 1 && iec_goose_decode(frame, n - 1, id, sizeof(id), &st, &sq, &val, &has) == IEC_ERR_PARSE,
+         "gold goose truncated");
+  if (sib_path(path, "gold/sv.hex", p, sizeof(p)) != 0) return;
+  expect(load_hex(p, frame, sizeof(frame), &n) == 0, "gold sv hex");
+  expect(n > 22 && frame[12] == 0x88 && frame[13] == 0xBA, "gold sv ethertype");
+  expect(iec_sv_decode(frame, n, id, sizeof(id), &smp, &sample, &sl) == IEC_OK, "gold sv decode");
+  expect(strcmp(id, "sv1") == 0 && smp == 1 && sl == 4, "gold sv fields");
+  expect(n > 1 && iec_sv_decode(frame, n - 1, id, sizeof(id), &smp, &sample, &sl) == IEC_ERR_PARSE,
+         "gold sv truncated");
+}
+
+/* 订阅侧只装 SUB 时，按对端数据集 doName/daName 写 ExtRef，并核对 APPID。 */
+static void test_sub_peer(const char *path) {
+  char scd[512];
+  const char *slash, *bslash, *base;
+  IecModel *pub = NULL, *sub = NULL;
+  IecNode *n, *dst;
+  uint8_t goose_fr[2048], sv_fr[2048];
+  size_t goose_n = 0, sv_n = 0;
+  int v = 0;
+  float f = 0;
+  if (!path) return;
+  slash = strrchr(path, '/');
+  bslash = strrchr(path, '\\');
+  base = slash;
+  if (bslash && (!base || bslash > base)) base = bslash;
+  if (base) {
+    size_t dir_n = (size_t)(base - path + 1);
+    if (dir_n + 8 >= sizeof(scd)) return;
+    memcpy(scd, path, dir_n);
+    memcpy(scd + dir_n, "sub.scd", 8);
+  } else {
+    snprintf(scd, sizeof(scd), "sub.scd");
+  }
+  pub = iec_model_create();
+  sub = iec_model_create();
+  expect(pub && sub, "sub models");
+  expect(iec_model_load_file_ied(pub, scd, "PUB", NULL) == IEC_OK, "load pub scd");
+  expect(iec_model_load_file_ied(sub, scd, "SUB", NULL) == IEC_OK, "load sub scd");
+  expect(iec_goose_count(sub) == 0 && iec_sv_count(sub) == 0, "sub has no local cb");
+  iec_goose_set_hook(pub, on_frame, NULL);
+  iec_sv_set_hook(pub, on_frame, NULL);
+  expect(iec_goose_enable(pub, 0, 1) == IEC_OK, "pub goose ena");
+  expect(iec_sv_enable(pub, 0, 1) == IEC_OK, "pub sv ena");
+  n = iec_model_find(pub, "PUBLD0/GGIO1.Ind1.stVal");
+  expect(n && iec_node_set_bool(n, 1) == IEC_OK, "pub Ind1");
+  g_frames = 0;
+  iec_goose_tick(pub, 1000);
+  expect(g_frames >= 1 && g_flen > 22 && g_flen <= sizeof(goose_fr), "pub goose frame");
+  memcpy(goose_fr, g_frame, g_flen);
+  goose_n = g_flen;
+  n = iec_model_find(pub, "PUBLD0/GGIO1.AnIn1.mag.f");
+  expect(n && iec_node_set_float(n, 1.5f) == IEC_OK, "pub AnIn1");
+  g_frames = 0;
+  expect(iec_sv_publish(pub, 0) == IEC_OK, "pub sv publish");
+  expect(g_frames == 1 && g_flen <= sizeof(sv_fr), "pub sv frame");
+  memcpy(sv_fr, g_frame, g_flen);
+  sv_n = g_flen;
+  dst = iec_model_find(sub, "SUBLD0/GGIO1.Ind2.stVal");
+  expect(dst && iec_node_set_bool(dst, 0) == IEC_OK, "clear sub Ind2");
+  expect(iec_goose_apply(sub, goose_fr, goose_n) == IEC_OK, "sub goose apply");
+  expect(dst && iec_node_get_bool(dst, &v) == IEC_OK && v == 1, "sub extref goose");
+  dst = iec_model_find(sub, "SUBLD0/GGIO1.AnIn2.mag.f");
+  expect(dst && iec_node_set_float(dst, 0) == IEC_OK, "clear sub AnIn2");
+  expect(iec_sv_apply(sub, sv_fr, sv_n) == IEC_OK, "sub sv apply");
+  expect(dst && iec_node_get_float(dst, &f) == IEC_OK && f > 1.4f && f < 1.6f, "sub extref sv");
+  iec_model_destroy(pub);
+  iec_model_destroy(sub);
 }
 

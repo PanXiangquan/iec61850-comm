@@ -271,6 +271,88 @@ static void test_scl_type(void) {
   }
 }
 
+/* 其余预定义 CDC、Ed2.2 夹具和缺相 WYE 负向装载。 */
+static void test_cdc_files(const char *path) {
+  char p[512];
+  IecModel *m;
+  static const char wye_ok[] =
+      "<?xml version=\"1.0\"?>"
+      "<SCL xmlns=\"http://www.iec.ch/61850/2003/SCL\" version=\"2007\" revision=\"B\" release=\"4\">"
+      "<Header id=\"T\"/>"
+      "<IED name=\"X\"><AccessPoint name=\"S1\"><Server><Authentication none=\"true\"/>"
+      "<LDevice inst=\"LD0\"><LN0 lnClass=\"LLN0\" inst=\"\" lnType=\"LLN0_T\"/></LDevice>"
+      "</Server></AccessPoint></IED>"
+      "<DataTypeTemplates><LNodeType id=\"LLN0_T\" lnClass=\"LLN0\">"
+      "<DO name=\"A\" type=\"WYE_T\"/></LNodeType>"
+      "<DOType id=\"WYE_T\" cdc=\"WYE\"><SDO name=\"phsA\" type=\"CMV_T\"/></DOType>"
+      "<DOType id=\"CMV_T\" cdc=\"CMV\"><DA name=\"cVal\" fc=\"MX\" bType=\"FLOAT32\"/>"
+      "<DA name=\"q\" fc=\"MX\" bType=\"Quality\"/><DA name=\"t\" fc=\"MX\" bType=\"Timestamp\"/></DOType>"
+      "</DataTypeTemplates></SCL>";
+  static const char cts_bad[] =
+      "<?xml version=\"1.0\"?>"
+      "<SCL xmlns=\"http://www.iec.ch/61850/2003/SCL\" version=\"2007\" revision=\"B\" release=\"4\">"
+      "<Header id=\"T\"/>"
+      "<IED name=\"X\"><AccessPoint name=\"S1\"><Server><Authentication none=\"true\"/>"
+      "<LDevice inst=\"LD0\"><LN0 lnClass=\"LLN0\" inst=\"\" lnType=\"LLN0_T\"/></LDevice>"
+      "</Server></AccessPoint></IED>"
+      "<DataTypeTemplates><LNodeType id=\"LLN0_T\" lnClass=\"LLN0\">"
+      "<DO name=\"SpcTrk\" type=\"CTS_T\"/></LNodeType>"
+      "<DOType id=\"CTS_T\" cdc=\"CTS\"><DA name=\"objRef\" fc=\"SR\" bType=\"VisString129\"/>"
+      "<DA name=\"serviceType\" fc=\"SR\" bType=\"INT32\"/><DA name=\"errorCode\" fc=\"SR\" bType=\"INT32\"/></DOType>"
+      "</DataTypeTemplates></SCL>";
+  static const char stg_bad[] =
+      "<?xml version=\"1.0\"?>"
+      "<SCL xmlns=\"http://www.iec.ch/61850/2003/SCL\" version=\"2007\" revision=\"B\" release=\"4\">"
+      "<Header id=\"T\"/>"
+      "<IED name=\"X\"><AccessPoint name=\"S1\"><Server><Authentication none=\"true\"/>"
+      "<LDevice inst=\"LD0\"><LN0 lnClass=\"LLN0\" inst=\"\" lnType=\"LLN0_T\"/></LDevice>"
+      "</Server></AccessPoint></IED>"
+      "<DataTypeTemplates><LNodeType id=\"LLN0_T\" lnClass=\"LLN0\">"
+      "<DO name=\"SetS\" type=\"STG_T\"/></LNodeType>"
+      "<DOType id=\"STG_T\" cdc=\"STG\"><DA name=\"q\" fc=\"SP\" bType=\"Quality\"/></DOType>"
+      "</DataTypeTemplates></SCL>";
+  static const char csd_bad[] =
+      "<?xml version=\"1.0\"?>"
+      "<SCL xmlns=\"http://www.iec.ch/61850/2003/SCL\" version=\"2007\" revision=\"B\" release=\"4\">"
+      "<Header id=\"T\"/>"
+      "<IED name=\"X\"><AccessPoint name=\"S1\"><Server><Authentication none=\"true\"/>"
+      "<LDevice inst=\"LD0\"><LN0 lnClass=\"LLN0\" inst=\"\" lnType=\"LLN0_T\"/></LDevice>"
+      "</Server></AccessPoint></IED>"
+      "<DataTypeTemplates><LNodeType id=\"LLN0_T\" lnClass=\"LLN0\">"
+      "<DO name=\"Crv\" type=\"CSD_T\"/></LNodeType>"
+      "<DOType id=\"CSD_T\" cdc=\"CSD\"><DA name=\"xUnits\" fc=\"CF\" bType=\"INT32\"/></DOType>"
+      "</DataTypeTemplates></SCL>";
+  m = iec_model_create();
+  expect(m && iec_model_load_memory(m, wye_ok, strlen(wye_ok)) == IEC_OK, "cdc wye one phase");
+  expect(m && iec_model_find(m, "XLD0/LLN0.A.phsA.cVal") != NULL, "cdc wye phsA");
+  iec_model_destroy(m);
+  m = iec_model_create();
+  expect(m && iec_model_load_memory(m, cts_bad, strlen(cts_bad)) == IEC_ERR_PARSE, "cdc cts missing t");
+  iec_model_destroy(m);
+  m = iec_model_create();
+  expect(m && iec_model_load_memory(m, stg_bad, strlen(stg_bad)) == IEC_ERR_PARSE, "cdc stg missing setVal");
+  iec_model_destroy(m);
+  m = iec_model_create();
+  expect(m && iec_model_load_memory(m, csd_bad, strlen(csd_bad)) == IEC_ERR_PARSE, "cdc csd missing crvPts");
+  iec_model_destroy(m);
+  if (!path || sib_path(path, "cdc.icd", p, sizeof(p)) != 0) return;
+  m = iec_model_create();
+  expect(m && iec_model_load_file(m, p) == IEC_OK, "load cdc.icd");
+  expect(m && iec_model_find(m, "CDCLD0/MMXU1.A.phsA.cVal.mag.f") != NULL, "cdc.icd wye");
+  expect(m && iec_model_find(m, "CDCLD0/MMXU1.SpcTrk.t") != NULL, "cdc.icd cts");
+  iec_model_destroy(m);
+  if (sib_path(path, "bad_wye.icd", p, sizeof(p)) != 0) return;
+  m = iec_model_create();
+  expect(m && iec_model_load_file(m, p) == IEC_ERR_PARSE, "load bad_wye.icd");
+  iec_model_destroy(m);
+  if (sib_path(path, "ed22.icd", p, sizeof(p)) != 0) return;
+  m = iec_model_create();
+  expect(m && iec_model_load_file(m, p) == IEC_OK, "load ed22.icd");
+  expect(m && iec_model_scl_edition(m) == IEC_EDITION_2_2, "ed22 scl edition");
+  expect(m && iec_model_find(m, "ED22LD0/LLN0.Mod.stVal") != NULL, "ed22 uuid icd");
+  iec_model_destroy(m);
+}
+
 /* BRCB 停用时仍缓冲，URCB 不停用则不缓冲，总召唤只占一条。 */
 static void test_report_buffer(const char *path) {
   IecModel *m = NULL;

@@ -635,3 +635,26 @@ int iec_report_reason(const uint8_t *pdu, size_t len, uint8_t *reason, size_t ca
 **返回：** IEC_OK(0) 成功；负数失败，见 IEC_ERR_*，可用 iec_strerror。
 
 </details>
+
+<a id="fn-iec_report_reasm"></a>
+<details>
+<summary><code>iec_report_reasm</code> — 把分段报告拼进调用方缓冲</summary>
+
+把一段报告拼进调用方缓冲。第一段前把 `acc` 清零。后续段 RptID 必须相同，SubSeqNum 必须加一。`more_seg` 为 0 时整条报告收齐。`iec_report_parse` 仍一次只解一段。
+
+```c
+int iec_report_reasm(IecRptPdu *acc, uint8_t *data, size_t cap, size_t *data_len, const uint8_t *pdu, size_t len);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `acc` | 入出 | `IecRptPdu *` | 累计报告头。第一段前清零。 |
+| `data` | 出 | `uint8_t *` | 成员数据累计缓冲。 |
+| `cap` | 入 | `size_t` | data 容量。 |
+| `data_len` | 入出 | `size_t *` | 已累计字节数。第一段前为 0。 |
+| `pdu` | 入 | `const uint8_t *` | 本段报告报文。 |
+| `len` | 入 | `size_t` | 本段字节数。 |
+
+**返回：** IEC_OK(0) 成功；负数失败，见 IEC_ERR_*，可用 iec_strerror。
+
+</details>

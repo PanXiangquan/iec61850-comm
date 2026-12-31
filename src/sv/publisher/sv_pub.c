@@ -6,6 +6,7 @@ int iec_sv_enable(IecModel *model, int index, int enabled) {
   if (!model || index < 0 || index >= model->nsv) { iec_model_unlock(model); return IEC_ERR_ARG; }
   if (!(model->svc & IEC_SVC_SV)) { iec_model_unlock(model); return IEC_ERR_STATE; } /* SCL Services 没开采样值 */
   if (enabled && !model->svs[index].ds) { iec_model_unlock(model); return IEC_ERR_STATE; } /* 没有 DatSet 不能 SvEna */
+  if (enabled && iec_l2_need_ok(model, 1) != IEC_OK) { iec_model_unlock(model); return IEC_ERR_STATE; } /* SCL 要求签名/加密时须先设密钥 */
   model->svs[index].sv_ena = enabled ? 1 : 0;
   iec_trk_ln(model, model->svs[index].ln, iec_fc_name(model->svs[index].uni ? IEC_FC_US : IEC_FC_MS),
              model->svs[index].name, IEC_TRK_SV);
@@ -317,8 +318,12 @@ int iec_sv_capture(IecModel *model, int index) {
   cap = s->no_asdu ? s->no_asdu : 1;
   if (sv_hist_ensure(s, cap) != 0) { iec_model_unlock(model); return IEC_ERR_NOMEM; }
   if (pack_sample(s, &sample, &sl) != 0) { iec_model_unlock(model); return IEC_ERR; }
-  free(s->hist[s->hist_i]);
-  s->hist[s->hist_i] = sample;
+  {
+    uint8_t *slot = (uint8_t *)realloc(s->hist[s->hist_i], sl ? sl : 1);
+    if (!slot) { iec_model_unlock(model); return IEC_ERR_NOMEM; }
+    if (sl && sample) memcpy(slot, sample, sl);
+    s->hist[s->hist_i] = slot;
+  }
   s->hist_len[s->hist_i] = sl;
   s->hist_i = (s->hist_i + 1) % s->hist_cap;
   if (s->hist_n < s->hist_cap) s->hist_n++;
@@ -467,21 +472,23 @@ static int pack_node(const IecSvCb *s, IecNode *node, IecBuf *b, const char *fc)
     return iec_buf_bytes(b, bt, 6) == 0 ? 0 : -1;
   }
   if (node->kind == IEC_KIND_OCTET) {
+    static _Thread_local uint8_t *oct;
+    static _Thread_local size_t oct_cap;
     size_t on = 0, cap;
-    uint8_t *oct;
+    uint8_t *p;
     uint8_t ln[2];
     iec_node_get_octet(node, NULL, 0, &on);
     cap = on ? on : 1;
-    oct = (uint8_t *)malloc(cap);
-    if (!oct) return -1;
+    if (cap > oct_cap || !oct) {
+      p = (uint8_t *)realloc(oct, cap);
+      if (!p) return -1;
+      oct = p;
+      oct_cap = cap;
+    }
     if (on) iec_node_get_octet(node, oct, on, &on);
     ln[0] = (uint8_t)((on >> 8) & 0xff);
     ln[1] = (uint8_t)(on & 0xff);
-    if (iec_buf_bytes(b, ln, 2) != 0 || (on && iec_buf_bytes(b, oct, on) != 0)) {
-      free(oct);
-      return -1;
-    }
-    free(oct);
+    if (iec_buf_bytes(b, ln, 2) != 0 || (on && iec_buf_bytes(b, oct, on) != 0)) return -1;
     return 0;
   }
   if (node->kind == IEC_KIND_VIS || node->kind == IEC_KIND_UTF8) {
@@ -508,30 +515,30 @@ static int pack_node(const IecSvCb *s, IecNode *node, IecBuf *b, const char *fc)
   return 0;
 }
 
+/* 本线程复用的采样打包缓冲。指针只在下一次同线程打包前有效。 */
+static _Thread_local IecBuf g_sv_pack;
+
 /* 按本库约定打包采样。打开 9-2LE 时整数通道带品质。结构和数组展开成叶子。
-   s 控制块；out 写出堆缓冲，调用方释放；n 长度。 */
+   s 控制块；out 写出本线程缓冲，调用方须立刻拷走；n 长度。 */
 static int pack_sample(const IecSvCb *s, uint8_t **out, size_t *n) {
-  IecBuf b;
   int i;
   if (out) *out = NULL;
   if (n) *n = 0;
   if (!s || !out || !n) return -1;
-  memset(&b, 0, sizeof(b));
+  g_sv_pack.len = 0;
+  g_sv_pack.err = 0;
   if (s->ds) {
     for (i = 0; i < s->ds->nmem; i++) {
       /* 空成员不能跳过，否则 seqData 与数据集对不齐。 */
-      if (!s->ds->mem[i] || pack_node(s, s->ds->mem[i], &b, iec_ds_fc_at(s->ds, i)) != 0) {
-        iec_buf_free(&b);
+      if (!s->ds->mem[i] || pack_node(s, s->ds->mem[i], &g_sv_pack, iec_ds_fc_at(s->ds, i)) != 0) {
+        g_sv_pack.len = 0;
+        g_sv_pack.err = 0;
         return -1;
       }
     }
   }
-  *n = b.len;
-  *out = b.data;
-  b.data = NULL;
-  b.len = 0;
-  b.cap = 0;
-  iec_buf_free(&b);
+  *n = g_sv_pack.len;
+  *out = g_sv_pack.data;
   return 0;
 }
 

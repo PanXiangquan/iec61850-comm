@@ -617,3 +617,58 @@ int iec_file_obtain(IecModel *model, const char *source, const char *dest);
 ```
 
 </details>
+
+<a id="fn-iec_model_set_file_chunk"></a>
+<details>
+<summary><code>iec_model_set_file_chunk</code> — 设置 FileRead 一块上限；0 恢复 4096</summary>
+
+设置本模型 FileRead 一块的上限。`n` 为 0 恢复缺省 4096。超过 65000 返回 `IEC_ERR_ARG`。未调用时仍是 4096，已有调用方小缓冲约定不变。调用方缓冲小于对端一块时，客户端把余量留到下次 FileRead。
+
+```c
+int iec_model_set_file_chunk(IecModel *model, size_t n);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `model` | 入 | `IecModel *` | 模型句柄。 |
+| `n` | 入 | `size_t` | 块长字节。0 恢复 4096。 |
+
+**返回：** `IEC_OK` 成功；参数错 `IEC_ERR_ARG`。
+
+</details>
+
+<a id="fn-iec_model_file_chunk"></a>
+<details>
+<summary><code>iec_model_file_chunk</code> — 当前 FileRead 块长</summary>
+
+当前 FileRead 块长。空模型返回 4096。
+
+```c
+size_t iec_model_file_chunk(const IecModel *model);
+```
+
+</details>
+
+<a id="fn-iec_model_set_obtain_queue"></a>
+<details>
+<summary><code>iec_model_set_obtain_queue</code> — ObtainFile 忙时是否排队</summary>
+
+`on` 非 0 时，ObtainFile 忙则排队，同一时刻仍只拉一份。缺省 0，忙时仍回 `IEC_MMS_FILE_DENIED`。最多再排 8 条。
+
+```c
+int iec_model_set_obtain_queue(IecModel *model, int on);
+```
+
+</details>
+
+<a id="fn-iec_model_obtain_queue"></a>
+<details>
+<summary><code>iec_model_obtain_queue</code> — ObtainFile 排队是否打开</summary>
+
+ObtainFile 排队是否打开。空模型返回 0。
+
+```c
+int iec_model_obtain_queue(const IecModel *model);
+```
+
+</details>

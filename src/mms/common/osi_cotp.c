@@ -380,8 +380,9 @@ static int looks_like_mms(uint8_t tag, const uint8_t *v, size_t n) {
   if (!v || n == 0) return 0;
   if (tag == IEC_MMS_PDU_UNCONFIRMED && v[0] == 0xA0) return 1; /* 未确认没有 invokeID；0x02 会把 AE-qualifier 认成报告 */
   if (tag == IEC_MMS_PDU_REJECT && (v[0] == 0x80 || v[0] == 0x02)) return 1;
-  /* 确认类 PDU 第一个字段必须是 invokeID INTEGER(0x02)。A2 是 ConfirmedError，不能漏掉。 */
-  if ((tag == IEC_MMS_PDU_CONFIRMED_REQ || tag == IEC_MMS_PDU_CONFIRMED_RESP || tag == IEC_MMS_PDU_CONFIRMED_ERR) &&
+  /* 确认类 PDU 第一个字段必须是 invokeID INTEGER(0x02)。A2 是 ConfirmedError，A7 是 Cancel-Error，不能漏掉。 */
+  if ((tag == IEC_MMS_PDU_CONFIRMED_REQ || tag == IEC_MMS_PDU_CONFIRMED_RESP || tag == IEC_MMS_PDU_CONFIRMED_ERR ||
+       tag == IEC_MMS_PDU_CANCEL_ERR) &&
       v[0] == 0x02)
     return 1;
   return 0;

@@ -2,7 +2,7 @@
 
 [Language](../../README.md) · [中文](README.md) | **English**
 
-After `#include "iec61850.hpp"`, **every** `iec_*` can be called. `iec::Model` / `Server` / `Client` only manage lifetime; get handles with `model.get()` / `server.get()` / `client.get()`.
+After `#include "iec61850.hpp"`, **every** `iec_*` can be called. `iec::Model` / `Server` / `Client` cover load, listen, associate, and common reads/writes; unwrapped APIs still go through `model.get()` / `server.get()` / `client.get()`.
 
 Parameters: [API index](../../docs/en/api-index.md). Enums and structs: [Types](../../docs/en/types.md). Return 0 on success, a negative value on failure. ConfirmedError and DataAccessError map to IEC_ERR_*; see error codes in the types document.
 
@@ -84,6 +84,10 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_control_remain_ms` | Remaining select milliseconds | `model.controlRemainMs(ref)` |
 | `iec_control_timed` | Whether TimeActivatedOperate is still waiting for operTm | `model.controlTimed(ref, &pending)` |
 | `iec_file_obtain` | IED-side ObtainFile | `model.fileObtain(source, dest)` |
+| `iec_model_set_file_chunk` | Set the FileRead chunk limit; 0 restores 4096 | `model.setFileChunk(n)` |
+| `iec_model_file_chunk` | Current FileRead chunk length | `model.fileChunk()` |
+| `iec_model_set_obtain_queue` | Whether ObtainFile queues when busy | `model.setObtainQueue(on)` |
+| `iec_model_obtain_queue` | Whether ObtainFile queueing is on | `model.obtainQueue()` |
 | `iec_model_identify` | IED-side Identify | `model.identify(vendor, vcap, mdl, mcap, rev, rcap)` |
 | `iec_model_status` | IED-side GetServerStatus | `model.status(&logical, &physical)` |
 | `iec_model_set_status` | IED-side change of GetServerStatus | `model.setStatus(logical, physical)` |
@@ -273,6 +277,7 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_report_purge` | Clear the buffer of this report instance | `iec_report_purge(model.get(), index)` |
 | `iec_report_inclusion` | Decode all inclusion bits of a report | `iec_report_inclusion(pdu, len, bits, cap, &nbits)` |
 | `iec_report_reason` | Decode trigger reasons of all report members | `iec_report_reason(pdu, len, reason, cap, &nmem)` |
+| `iec_report_reasm` | Append one report segment into the caller buffer | `iec_report_reasm(&acc, data, cap, &n, pdu, len)` |
 | `iec_report_parse` | Decode a received report PDU and take the report id, optional fields, and member data | `iec_report_parse(pdu, len, &info, buf, sizeof(buf), &n)`; `info.sub_sq` / `info.more_seg` are segmentation |
 
 ### GOOSE
@@ -421,6 +426,8 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_server_set_osi` | Set TSEL/SSEL/PSEL/AP-title used by server COTP CC/AARE | `iec_server_set_osi(server.get(), tsel, ssel, psel, ap_title, ae_qual)` |
 | `iec_tls_supported` | Whether this build can do an MMS TLS client handshake | `iec_tls_supported()` |
 | `iec_server_poll` | Handle one socket event; if report encode fails, drop the oldest buffered report of that instance | `server.poll(timeout_ms)`; or `iec_server_poll(server.get(), timeout_ms)` |
+| `iec_server_set_nonblock` | Server sockets receive without blocking; default off | `server.setNonblock(on)` |
+| `iec_server_nonblock` | Whether the server receives without blocking | `server.nonblock()` |
 | `iec_server_request_stop` | Request that the poll loop stop | `server.requestStop()`; or `iec_server_request_stop(server.get())` |
 | `iec_server_running` | Whether the server is still running | `server.running()`; or `iec_server_running(server.get())` |
 
@@ -440,8 +447,12 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_client_max_pdu` | MMS PDU limit negotiated at association | `iec_client_max_pdu(client.get())` |
 | `iec_client_outstanding` | Outstanding confirmed-request limit negotiated at association | `iec_client_outstanding(client.get())` |
 | `iec_client_last_invoke` | invokeID of the last confirmed request sent; 0 if none has been sent | `iec_client_last_invoke(client.get())` |
-| `iec_client_post_read` | Send a read request without receiving the response; occupies one outstanding slot | `iec_client_post_read(client.get(), domain, item)` |
-| `iec_client_wait_mms` | Receive one MMS PDU (used with post_read) | `iec_client_wait_mms(client.get(), buf, sizeof(buf), &n)` |
+| `iec_client_post_read` | Send a read request without receiving the response; occupies one outstanding slot | `client.postRead(domain, item)` |
+| `iec_client_post_write` | Send a write request without receiving the response; occupies one outstanding slot | `client.postWrite(domain, item, val, n)` |
+| `iec_client_wait_mms` | Receive one MMS PDU (used with post_read / post_write) | `client.waitMms(buf, sizeof(buf), &n)` |
+| `iec_client_set_nonblock` | Client sockets receive without blocking; default off | `client.setNonblock(on)` |
+| `iec_client_nonblock` | Whether the client receives without blocking | `client.nonblock()` |
+| `iec_client_poll` | Scan the socket once in non-blocking mode | `client.poll(timeout_ms)` |
 | `iec_client_cancel_invoke` | Cancel the outstanding confirmed request of the named invoke | `iec_client_cancel_invoke(client.get(), invoke)` |
 | `iec_trk_last` | Read the last service tracking record; service is IEC_TRK_NONE if none was recorded | `iec_trk_last(model.get(), &trk)` |
 | `iec_client_read_report` | Read one information report sent unsolicited by the server | `iec_client_read_report(client.get(), buf, sizeof(buf), &n)` |
@@ -479,6 +490,8 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_client_file_attr` | Read remote file length and last-modified time | `iec_client_file_attr(client.get(), name, size, mtime)` |
 | `iec_client_file_obtain` | Pull the source file to the server destination name (peer fetch or in-process copy) | `iec_client_file_obtain(client.get(), source, dest)` |
 | `iec_client_file_add` | Prepare a file on the client side for the peer to pull | `iec_client_file_add(client.get(), name, data, len)` |
+| `iec_client_set_file_chunk` | Set the FileRead chunk size used when this client serves files | `client.setFileChunk(n)` |
+| `iec_client_file_chunk` | Read the FileRead chunk size used when this client serves files | `client.fileChunk()` |
 | `iec_client_file_get` | GetFile: FileOpen/FileRead/FileClose in sequence and write the content to dst | `iec_client_file_get(client.get(), name, buf, sizeof(buf), &n)` |
 
 ### MMS client: control blocks and setting groups
@@ -606,6 +619,8 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_client_write_bitstr_bytes` | Write an MMS bit string of any length | `iec_client_write_bitstr_bytes(client.get(), "DEMOLD0", item, bytes, bit_len)` |
 | `iec_client_read_vis` | Read an MMS visible-string leaf; fails without truncating if the buffer is too small | `iec_client_read_vis(client.get(), "DEMOLD0", item, buf, sizeof(buf))` |
 | `iec_client_write_vis` | Write an MMS visible-string leaf | `iec_client_write_vis(client.get(), "DEMOLD0", item, text)` |
+| `iec_client_set_vis_cap` | Record a visible-string cap used before write | `client.setVisCap("DEMOLD0", item, 32)` |
+| `iec_client_vis_cap` | Recorded visible-string cap | `client.visCap("DEMOLD0", item)` |
 | `iec_client_read_utf8` | Read Unicode255; VisibleString is accepted as UTF-8 text | `client.readUtf8(domain, item, buf, sizeof(buf))` |
 | `iec_client_write_utf8` | Write Unicode255, encoded as MMSString (0x90) | `client.writeUtf8(domain, item, text)` |
 | `iec_client_write_octets` | Write an octet leaf, often used for report entry ids | `iec_client_write_octets(client.get(), "DEMOLD0", item, data, len)` |

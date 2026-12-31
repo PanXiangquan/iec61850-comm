@@ -82,6 +82,10 @@ IEC_API int iec_report_inclusion(const uint8_t *pdu, size_t len, uint8_t *bits, 
 /* 各成员 ReasonCode（IEC_TRG_*）。IecRptPdu.reason 只保留前 64 个成员。
    reason 每成员 1 字节；cap 容量；nmem 写出成员数，可空。 */
 IEC_API int iec_report_reason(const uint8_t *pdu, size_t len, uint8_t *reason, size_t cap, int *nmem);
+/* 把分段报告拼进调用方缓冲。第一段前把 acc 清零。后续段 RptID 必须相同，SubSeqNum 必须加一。
+   more_seg 为 0 时整条报告收齐。不改变 iec_report_parse 一次只解一段的行为。 */
+IEC_API int iec_report_reasm(IecRptPdu *acc, uint8_t *data, size_t cap, size_t *data_len, const uint8_t *pdu,
+                             size_t len);
 
 /* GOOSE，以太网类型 IEC_ETH_GOOSE（0x88B8）。钩子收到的是完整以太网帧。 */
 IEC_API void iec_goose_set_hook(IecModel *model, IecFrameFn fn, void *user);
@@ -128,9 +132,12 @@ IEC_API int iec_goose_set_id(IecModel *model, int index, const char *goid);
    GSESettings datSet 为 Fix 时同样失败。 */
 IEC_API int iec_goose_set_datset(IecModel *model, int index, const char *datset);
 /* 设置 GOOSE 62351-6 密钥。alg 见 IEC_SEC_*；alg 为 0 关闭。key_id 不能是 0。
-   打开后发布帧带扩展，decode/apply 校验 MAC。IEC_SEC_AES_GCM_128 同时加密 APDU。
-   未设置时无签名帧行为不变。 */
+   打开后发布帧带扩展，decode/apply 校验 MAC、密钥时效和重放。IEC_SEC_AES_GCM_128 同时加密 APDU。
+   未设置时无签名帧行为不变。SCL 要求签名或加密时须先设置密钥。 */
 IEC_API int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+/* 登记 GOOSE 62351-6 下一把密钥。参数与 iec_goose_set_sec 相同。alg 为 0 清除下一把。
+   当前密钥仍由 iec_goose_set_sec 替换。发布写入 timeOfNextKey；decode/apply 接受当前或下一把 KeyID。 */
+IEC_API int iec_goose_set_sec_next(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
 /* frame/len 是完整以太网帧。goid 写出 goID；st_num/sq_num 写出序号；
    第一个布尔成员写入 bool_value，has_bool 表示是否找到。均可空。PDU 半截失败。未知可选标签跳过。
    GoCBRef、DatSet、GoID 不能空，且只能是 ISO 646 可打印字符。同一字段只能出现一次。
@@ -141,7 +148,7 @@ IEC_API int iec_goose_decode(const uint8_t *frame, size_t len, char *goid, size_
 /* 取出 GOOSE allData（IEC_GOOSE_ALLDATA）。dst/cap 装成员 MMS Data；out_len 写长度，可空。
    必选字段和 DatSet/goID 与 iec_goose_decode 同一套。allData 里每个成员必须是一条 MMS Data。 */
 IEC_API int iec_goose_alldata(const uint8_t *frame, size_t len, uint8_t *dst, size_t cap, size_t *out_len);
-/* 把 GOOSE allData 写进模型：按 goID 对数据集成员，再按 SCL Inputs/ExtRef 写本地节点。
+/* 把 GOOSE allData 写进模型：按 goID 对数据集成员，再按 SCL Inputs/ExtRef 的 doName/daName 写本地节点。
    DatSet 和 goID 不能空。写了 ClientServices 且没开 goose 时返回 IEC_ERR_STATE。 */
 IEC_API int iec_goose_apply(IecModel *model, const uint8_t *frame, size_t len);
 /* 订阅侧：该 GoCB 最近一帧仍在 timeAllowedtoLive 内。index 从 0 起，越界返回 0。 */
@@ -180,6 +187,8 @@ IEC_API int iec_sv_92le_get(const uint8_t *sample, size_t n, int ch, int32_t *am
 IEC_API int iec_sv_publish(IecModel *model, int index);
 /* 设置采样值 62351-6 密钥。参数与 iec_goose_set_sec 相同。 */
 IEC_API int iec_sv_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+/* 登记采样值 62351-6 下一把密钥。参数与 iec_sv_set_sec 相同。alg 为 0 清除下一把。 */
+IEC_API int iec_sv_set_sec_next(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
 /* 装置侧打开或关闭采样值发布（与主站写该控制块使能同一套状态）。 */
 IEC_API int iec_sv_enable(IecModel *model, int index, int enabled);
 /* 第 index 个 SvCB 是否正在发布 SvEna。空模型或越界返回 0。没开 GetCBValues 且没开 GSEDir 返回 0。 */
@@ -352,6 +361,14 @@ IEC_API int iec_file_attr(const IecModel *model, const char *name, uint32_t *siz
    对端文件确认解不开时结束这次拉取，原 ObtainFile 回文件语法错。 */
 /* 装置侧 ObtainFile；源必须已在本进程。 */
 IEC_API int iec_file_obtain(IecModel *model, const char *source, const char *dest);
+/* FileRead 一块的上限。n 为 0 恢复缺省 4096；超过 65000 返回 IEC_ERR_ARG。未调用时仍是 4096。 */
+IEC_API int iec_model_set_file_chunk(IecModel *model, size_t n);
+/* 当前 FileRead 块长。空模型返回 4096。 */
+IEC_API size_t iec_model_file_chunk(const IecModel *model);
+/* ObtainFile 忙时是否排队。on 非 0 打开排队，缺省 0 仍回 IEC_MMS_FILE_DENIED。同一时刻仍只拉一份。 */
+IEC_API int iec_model_set_obtain_queue(IecModel *model, int on);
+/* ObtainFile 排队是否打开。空模型返回 0。 */
+IEC_API int iec_model_obtain_queue(const IecModel *model);
 
 /* 推进控制超时、报告周期和 GOOSE 重传。now_ms 是单调毫秒。采样值要显式 publish。 */
 IEC_API void iec_runtime_tick(IecModel *model, uint32_t now_ms);
@@ -409,8 +426,14 @@ IEC_API int iec_server_set_osi(IecServer *server, const char *tsel, const char *
                                const char *ap_title, int ae_qual);
 /* 非 0 表示本构建能做 TLS 客户端握手。 */
 IEC_API int iec_tls_supported(void);
-/* timeout_ms 是 select 等待毫秒，0 表示只扫一遍。 */
+/* timeout_ms 是 select 等待毫秒，0 表示只扫一遍。poll 内部会调用 iec_runtime_tick。 */
 IEC_API int iec_server_poll(IecServer *server, int timeout_ms);
+/* 服务端套接字非阻塞。on 非 0 打开；缺省 0 仍阻塞收满 TPKT。TLS 握手仍等到完成，握手后可非阻塞收包。 */
+IEC_API int iec_server_set_nonblock(IecServer *server, int on);
+/* 服务端是否按非阻塞收包。空句柄返回 0。 */
+IEC_API int iec_server_nonblock(const IecServer *server);
+/* 服务端主动 Abort 一条已关联连接。conn_id 为关联回调里的连接号；0 表示全部已关联连接。 */
+IEC_API int iec_server_abort(IecServer *server, uint32_t conn_id);
 /* 请求停止 poll 循环。 */
 IEC_API void iec_server_request_stop(IecServer *server);
 /* 服务端是否仍在运行。 */
@@ -455,9 +478,18 @@ IEC_API uint32_t iec_client_outstanding(const IecClient *client);
 IEC_API uint32_t iec_client_last_invoke(const IecClient *client);
 /* 发出读请求但不收响应，占用一条 outstanding。 */
 IEC_API int iec_client_post_read(IecClient *client, const char *domain, const char *item);
-/* 收取一条 MMS PDU（配合 post_read）。应答必须是 Read 服务，invokeID 对上尚未完成的请求，且只能有一条访问结果。
-   等待期间对端来拉文件时先回 FileOpen/Read/Close，再继续等这条 Read。 */
+/* 发出写请求但不收响应，占用一条 outstanding。val 必须刚好是一条 MMS Data。 */
+IEC_API int iec_client_post_write(IecClient *client, const char *domain, const char *item, const uint8_t *val, size_t n);
+/* 收取一条 MMS PDU（配合 post_read / post_write）。应答必须是 Read 或 Write，invokeID 对上尚未完成的请求。
+   等待期间对端来拉文件时先回 FileOpen/Read/Close；夹着的 InformationReport 先入报告队列。
+   非阻塞且尚未收齐时返回 IEC_ERR_TIMEOUT，不消耗 outstanding。 */
 IEC_API int iec_client_wait_mms(IecClient *client, uint8_t *resp, size_t cap, size_t *out_len);
+/* 客户端套接字非阻塞。on 非 0 打开；缺省 0 仍阻塞收满 TPKT。关联前打开则握手也按非阻塞收，缺省关联仍阻塞。 */
+IEC_API int iec_client_set_nonblock(IecClient *client, int on);
+/* 客户端是否按非阻塞收包。空句柄返回 0。 */
+IEC_API int iec_client_nonblock(const IecClient *client);
+/* 非阻塞时扫一次套接字：报告入队，确认 PDU 留给 wait_mms。timeout_ms 为 0 只扫一遍。缺省阻塞时只检查已缓存报告。 */
+IEC_API int iec_client_poll(IecClient *client, int timeout_ms);
 /* 取消指定 invoke 的未完成确认请求。已完成或不存在则失败。Cancel-Response / Cancel-Error 必须带回同一 invoke。 */
 IEC_API int iec_client_cancel_invoke(IecClient *client, uint32_t invoke);
 /* 一次读/写多个变量。items 是 nitem 个 MMS 名；values 是各成员 Data 依次拼接。
@@ -574,6 +606,10 @@ IEC_API int iec_client_write_bitstr_bytes(IecClient *client, const char *domain,
 IEC_API int iec_client_read_vis(IecClient *client, const char *domain, const char *item, char *dst, size_t cap);
 /* text 须为 ISO 646 可打印字符。 */
 IEC_API int iec_client_write_vis(IecClient *client, const char *domain, const char *item, const char *text);
+/* 记下可见字符串上限。未 data_def 时写前按这个上限预检。cap 为 0 清掉，写回按 255。 */
+IEC_API int iec_client_set_vis_cap(IecClient *client, const char *domain, const char *item, int cap);
+/* 已记下的可见字符串上限。没有则返回 0。 */
+IEC_API int iec_client_vis_cap(IecClient *client, const char *domain, const char *item);
 /* Unicode255 叶子。读时 VisibleString 会按 UTF-8 文本收下；写时按 MMSString（0x90）编码。
    目标缓冲装不下时失败，不截断。内容须为合法 UTF-8 且不能夹 0。 */
 IEC_API int iec_client_read_utf8(IecClient *client, const char *domain, const char *item, char *dst, size_t cap);
@@ -671,6 +707,10 @@ IEC_API int iec_client_file_obtain(IecClient *client, const char *source, const 
    关联断开后清掉打开的文件句柄。 */
 /* 在客户端侧准备文件，供对端来拉。 */
 IEC_API int iec_client_file_add(IecClient *client, const char *name, const void *data, size_t len);
+/* 客户端作为文件服务时的 FileRead 块长。n 为 0 恢复 4096。缺省仍是 4096。 */
+IEC_API int iec_client_set_file_chunk(IecClient *client, size_t n);
+/* 读客户端作为文件服务时的 FileRead 块长。 */
+IEC_API size_t iec_client_file_chunk(const IecClient *client);
 /* GetFile：连续 FileOpen/FileRead/FileClose，把内容写入 dst。out_len 写长度，可空。 */
 IEC_API int iec_client_file_get(IecClient *client, const char *name, uint8_t *dst, size_t cap, size_t *out_len);
 /* 读出缓冲或非缓冲报告控制块当前各属性。item 是 LN$BR$实例 或 LN$RP$实例。 */

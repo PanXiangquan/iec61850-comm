@@ -43,9 +43,25 @@ static int cdc_ok(const char *cdc) {
 /* 模板树上是否已有该名字的 DA/SDO。 */
 static int has_da(IecNode *n, const char *name) { return n && name && iec_node_child_named(n, name); }
 
+/* 子节点里是否出现名单中的任一名字。WYE 相别按 7-3 可选，至少要有一相。 */
+static int has_any(IecNode *n, const char *const *names, int nn) {
+  int i;
+  if (!n || !names || nn < 1) return 0;
+  for (i = 0; i < nn; i++)
+    if (has_da(n, names[i])) return 1;
+  return 0;
+}
+
 /* IEC 61850-7-3 预定义 CDC 的必备 DA。非预定义名字只做字母检查。
-   可控 CDC 只有写出 Oper/SBO 时才要求 ctlModel，避免把只含 stVal 的 SPC 状态对象当成控制。 */
+   可控 CDC 只有写出 Oper/SBO 时才要求 ctlModel，避免把只含 stVal 的 SPC 状态对象当成控制。
+   OSG 不强制 setVal：PhyComAddr 测试用 cdc=OSG 且没有 setVal。 */
 static int cdc_need(const char *cdc, IecNode *n) {
+  static const char *const wye[] = {"phsA", "phsB", "phsC", "neut", "net", "res"};
+  static const char *const del[] = {"phsAB", "phsBC", "phsCA"};
+  static const char *const seq[] = {"c1", "c2", "c3"};
+  static const char *const hwye[] = {"phsAHar", "phsBHar", "phsCHar", "neutHar", "netHar", "resHar", "har",
+                                     "phsA",   "phsB",    "phsC"};
+  static const char *const hdel[] = {"phsABHar", "phsBCHar", "phsCAHar", "har", "phsAB", "phsBC", "phsCA"};
   int ctl;
   if (!cdc || !n) return 0;
   ctl = has_da(n, "Oper") || has_da(n, "SBO") || has_da(n, "SBOw") || has_da(n, "Cancel");
@@ -65,12 +81,27 @@ static int cdc_need(const char *cdc, IecNode *n) {
     return 1;
   }
   if (strcmp(cdc, "SPG") == 0 || strcmp(cdc, "ING") == 0 || strcmp(cdc, "ENG") == 0 || strcmp(cdc, "VSG") == 0 ||
-      strcmp(cdc, "TSG") == 0 || strcmp(cdc, "CUG") == 0)
+      strcmp(cdc, "TSG") == 0 || strcmp(cdc, "CUG") == 0 || strcmp(cdc, "STG") == 0)
     return has_da(n, "setVal");
   if (strcmp(cdc, "ASG") == 0) return has_da(n, "setMag") || has_da(n, "setVal");
   if (strcmp(cdc, "ORG") == 0) return has_da(n, "setSrcRef");
   if (strcmp(cdc, "DPL") == 0) return has_da(n, "vendor");
   if (strcmp(cdc, "LPL") == 0) return has_da(n, "vendor") && has_da(n, "swRev");
+  if (strcmp(cdc, "HMV") == 0) return has_da(n, "har") && has_da(n, "q") && has_da(n, "t");
+  if (strcmp(cdc, "BCR") == 0) return has_da(n, "actVal") && has_da(n, "q") && has_da(n, "t");
+  if (strcmp(cdc, "SEC") == 0) return has_da(n, "cnt");
+  if (strcmp(cdc, "WYE") == 0) return has_any(n, wye, 6);
+  if (strcmp(cdc, "DEL") == 0) return has_any(n, del, 3);
+  if (strcmp(cdc, "SEQ") == 0) return has_any(n, seq, 3);
+  if (strcmp(cdc, "HWYE") == 0) return has_any(n, hwye, 10);
+  if (strcmp(cdc, "HDEL") == 0) return has_any(n, hdel, 7);
+  if (strcmp(cdc, "CSD") == 0) return has_da(n, "crvPts");
+  if (strcmp(cdc, "CURVE") == 0) return has_da(n, "setCharact");
+  if (strcmp(cdc, "CSG") == 0) return has_da(n, "crvPts") || has_da(n, "setCharact");
+  if (strcmp(cdc, "CTS") == 0 || strcmp(cdc, "CST") == 0 || strcmp(cdc, "BTS") == 0 || strcmp(cdc, "UTS") == 0 ||
+      strcmp(cdc, "LTS") == 0 || strcmp(cdc, "GTS") == 0 || strcmp(cdc, "MTS") == 0 || strcmp(cdc, "NTS") == 0 ||
+      strcmp(cdc, "STS") == 0)
+    return has_da(n, "objRef") && has_da(n, "serviceType") && has_da(n, "errorCode") && has_da(n, "t");
   return 1;
 }
 

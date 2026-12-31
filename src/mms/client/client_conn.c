@@ -158,13 +158,33 @@ static int cli_recv_ses(IecClient *c, uint8_t *ses, size_t cap, size_t *ses_n) {
   size_t used = 0;
   if (!c || !ses || !ses_n) return IEC_ERR_ARG;
   *ses_n = 0;
+  if (c->nb && c->assembling && c->ses && c->ses_n) {
+    if (c->ses_n > cap) return IEC_ERR_ARG;
+    memcpy(ses, c->ses, c->ses_n);
+    used = c->ses_n;
+  }
   for (;;) {
     uint8_t buf[IEC_MMS_RX_CAP];
     size_t got = 0;
     const uint8_t *user = NULL;
     size_t un = 0;
     int eot = 0;
-    if (cli_recv(c, buf, sizeof(buf), &got) != 0) return IEC_ERR_IO;
+    int rr = cli_recv(c, buf, sizeof(buf), &got);
+    if (rr == 1) {
+      if (c->nb) {
+        if (!c->ses) {
+          c->ses = (uint8_t *)malloc(IEC_MMS_RX_CAP);
+          if (!c->ses) return IEC_ERR_NOMEM;
+        }
+        if (used) {
+          memcpy(c->ses, ses, used);
+          c->ses_n = used;
+          c->assembling = 1;
+        }
+      }
+      return IEC_ERR_TIMEOUT; /* 非阻塞半截 TPKT，下一轮再收 */
+    }
+    if (rr != 0) return IEC_ERR_IO;
     if (got >= 6 && buf[5] == IEC_COTP_DR) {
       iec_client_close(c);
       if (iec_osi_dr_ok(buf + 4, got - 4) != 0) return IEC_ERR_PARSE; /* COTP 断开 LI 必须刚好覆盖本 TPDU */
@@ -174,6 +194,10 @@ static int cli_recv_ses(IecClient *c, uint8_t *ses, size_t cap, size_t *ses_n) {
     if (used + un > cap) return IEC_ERR_ARG;
     if (un) memcpy(ses + used, user, un);
     used += un;
+    if (c->nb) {
+      c->assembling = eot ? 0 : 1;
+      c->ses_n = eot ? 0 : used;
+    }
     if (eot) break;
   }
   *ses_n = used;
@@ -190,10 +214,19 @@ static int pull_mms(IecClient *c, uint8_t *resp, size_t cap, size_t *resp_len) {
   size_t user_len = 0;
   const uint8_t *out = NULL;
   size_t out_len = 0;
+  if (c && c->held && c->held_n) {
+    if (c->held_n > cap) return IEC_ERR_ARG;
+    memcpy(resp, c->held, c->held_n);
+    if (resp_len) *resp_len = c->held_n;
+    free(c->held);
+    c->held = NULL;
+    c->held_n = 0;
+    return IEC_OK;
+  }
   {
     int rc = cli_recv_ses(c, ses, sizeof(ses), &ses_n);
     if (rc != IEC_OK) {
-      set_err(c, rc == IEC_ERR_IO ? "recv failed" : "cotp dt failed");
+      if (rc != IEC_ERR_TIMEOUT) set_err(c, rc == IEC_ERR_IO ? "recv failed" : "cotp dt failed");
       return rc;
     }
   }
@@ -329,7 +362,7 @@ static int client_file_answer(IecClient *c, const uint8_t *req, size_t n, IecBuf
     if (slot < 0 || c->frsm[slot].idx < 0 || c->frsm[slot].idx >= c->nfile)
       return cli_file_err(ans, invoke, IEC_MMS_FILE_POSITION);
     f = &c->files[c->frsm[slot].idx];
-    take = iec_file_next_chunk(f->len, c->frsm[slot].off, &more);
+    take = iec_file_next_chunk_n(f->len, c->frsm[slot].off, iec_cli_file_chunk_of(c), &more);
     iec_mms_file_read_resp(ans, invoke, f->data + c->frsm[slot].off, take, more);
     c->frsm[slot].off += take;
     return 0;
@@ -536,51 +569,69 @@ IecClient *iec_client_create(void) {
   c->ka_cnt = IEC_KA_CNT;
   iec_osi_addr_default(&c->osi);
   c->edition = IEC_EDITION_LATEST; /* 无对端信息时用最新档；Ed1 装置须显式 set_edition */
+  c->lock = iec_lock_new();
+  if (!c->lock) {
+    free(c);
+    return NULL;
+  }
   return c;
 }
 
 /* 对端版本档。缺省最新档 Ed2.2。compat(0) 仍表示可选属性能读就读。
    client 客户端；edition IEC_EDITION_*。 */
 int iec_client_set_edition(IecClient *client, int edition) {
-  if (!client) return IEC_ERR_ARG;
+  cli_lock((IecClient *)client);
+
+  if (!client) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   if (edition != IEC_EDITION_UNKNOWN && edition != IEC_EDITION_1 && edition != IEC_EDITION_2 &&
       edition != IEC_EDITION_2_1 && edition != IEC_EDITION_2_2)
-    return IEC_ERR_ARG;
+    { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   client->edition = edition;
-  return IEC_OK;
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* 主站按短名指定对端档；连 Ed1 装置必须调这个。 */
 int iec_client_set_edition_name(IecClient *client, const char *name) {
+  cli_lock((IecClient *)client);
+
   int ed;
-  if (!client || !name) return IEC_ERR_ARG;
+  if (!client || !name) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   ed = iec_edition_from_name(name);
-  if (ed < 0) return IEC_ERR_ARG;
+  if (ed < 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   client->edition = ed;
-  return IEC_OK;
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* 读当前客户端会话的通讯档数值。 */
 int iec_client_edition(const IecClient *client) {
-  return client ? client->edition : 0;
+  cli_lock((IecClient *)client);
+
+  { cli_unlock((IecClient *)client); return client ? client->edition : 0; }
 }
 
 /* 读当前客户端会话的通讯档短名。 */
 const char *iec_client_edition_name(const IecClient *client) {
-  return iec_edition_name(client ? client->edition : 0);
+  cli_lock((IecClient *)client);
+
+  { cli_unlock((IecClient *)client); return iec_edition_name(client ? client->edition : 0); }
 }
 
 /* 对端版本档是否具备 feat。compat（0）视为全开。 */
 int iec_client_edition_has(const IecClient *client, int feat) {
+  cli_lock((IecClient *)client);
+
   int ed = client ? client->edition : 0;
-  if (ed == IEC_EDITION_UNKNOWN) return 1;
-  return iec_edition_has(ed, feat);
+  if (ed == IEC_EDITION_UNKNOWN) { cli_unlock((IecClient *)client); return 1; }
+  { cli_unlock((IecClient *)client); return iec_edition_has(ed, feat); }
 }
 
 /* 关闭连接，不释放客户端对象。
    client 客户端句柄。 */
 void iec_client_close(IecClient *client) {
-  if (!client) return;
+  cli_lock((IecClient *)client);
+
+  if (!client) { cli_unlock((IecClient *)client); return; }
+  iec_cli_file_rem_drop(client);
   iec_tls_free(client->tls);
   client->tls = NULL;
   iec_sock_close(client->fd);
@@ -588,11 +639,22 @@ void iec_client_close(IecClient *client) {
   client->open = 0;
   client->npend = 0;
   client->inflight = 0;
+  client->rx_n = 0;
+  client->ses_n = 0;
+  client->assembling = 0;
+  free(client->rx);
+  free(client->ses);
+  free(client->held);
+  client->rx = NULL;
+  client->ses = NULL;
+  client->held = NULL;
+  client->held_n = 0;
   cli_rpt_clear(client);
   {
     int i;
     for (i = 0; i < client->nfrsm; i++) client->frsm[i].id = 0; /* 关联断了关掉对端来拉的文件句柄 */
   }
+  cli_unlock((IecClient *)client);
 }
 
 /* 关闭并释放客户端。
@@ -600,7 +662,9 @@ void iec_client_close(IecClient *client) {
 void iec_client_destroy(IecClient *client) {
   int i;
   if (!client) return;
+  cli_lock(client);
   iec_client_close(client);
+  iec_cli_file_chunk_drop(client);
   for (i = 0; i < client->nfile; i++) {
     free(client->files[i].name);
     free(client->files[i].data);
@@ -608,6 +672,10 @@ void iec_client_destroy(IecClient *client) {
   free(client->files);
   free(client->frsm);
   iec_acse_cli_drop(client);
+  free(client->viscap);
+  client->viscap = NULL;
+  cli_unlock(client);
+  iec_lock_free(client->lock);
   free(client);
 }
 

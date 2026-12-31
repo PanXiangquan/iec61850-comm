@@ -220,8 +220,8 @@ int iec_mms_handle(IecModel *model, const uint8_t *req, size_t req_len, IecBuf *
   if (tag == IEC_MMS_PDU_CANCEL_REQ || tag == IEC_MMS_PDU_CANCEL_REQ_U) {
     uint32_t cancel_id = 0;
     if (iec_mms_pdu_info(req, req_len, NULL, &cancel_id) != 0) return -1; /* Cancel 必须带 invokeID，后面不能剩半截 */
-    /* 无连接队列时无法判断是否未完成，按成功应答；服务端排队路径另发 Cancel-Error。 */
-    return iec_mms_cancel_response(resp, cancel_id);
+    /* 本入口没有未完成队列，Cancel 按 Cancel-Error 回。TCP 服务端在排队路径上另判。 */
+    return iec_mms_cancel_error(resp, cancel_id);
   }
   if (tag != IEC_MMS_PDU_CONFIRMED_REQ) return -1;
   rd.p = v;

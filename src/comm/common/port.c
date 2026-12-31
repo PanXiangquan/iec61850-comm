@@ -8,6 +8,7 @@
 
 #include "comm/model.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,10 +21,12 @@
 #include <windows.h>
 #else
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <pthread.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <time.h>
@@ -177,6 +180,44 @@ void iec_sock_close(IecSock fd) {
 #endif
 }
 
+/* 套接字改非阻塞或恢复阻塞。on 非 0 为非阻塞。 */
+int iec_sock_set_nonblock(IecSock fd, int on) {
+  if (fd == IEC_SOCK_NONE) return -1;
+#ifdef _WIN32
+  {
+    u_long nb = on ? 1u : 0u;
+    return ioctlsocket(OSFD(fd), FIONBIO, &nb) == 0 ? 0 : -1;
+  }
+#else
+  {
+    int fl = fcntl(OSFD(fd), F_GETFL, 0);
+    if (fl < 0) return -1;
+    if (on) fl |= O_NONBLOCK;
+    else fl &= ~O_NONBLOCK;
+    return fcntl(OSFD(fd), F_SETFL, fl) == 0 ? 0 : -1;
+  }
+#endif
+}
+
+/* 非阻塞收一段。got 写出本次字节；对端关闭返回 -1；暂时无数据返回 1。 */
+int iec_sock_recv_some(IecSock fd, uint8_t *buf, size_t n, size_t *got) {
+  int r;
+  if (!buf || !n || !got) return -1;
+  *got = 0;
+  r = recv(OSFD(fd), (char *)buf, (int)n, 0);
+  if (r > 0) {
+    *got = (size_t)r;
+    return 0;
+  }
+  if (r == 0) return -1;
+#ifdef _WIN32
+  if (WSAGetLastError() == WSAEWOULDBLOCK) return 1;
+#else
+  if (errno == EAGAIN || errno == EWOULDBLOCK) return 1;
+#endif
+  return -1;
+}
+
 /* 收满 n 字节。对端关闭或超时都算失败。
    fd；buf 多行名字缓冲；n 长度或个数。 */
 int iec_sock_read(IecSock fd, uint8_t *buf, size_t n) {
@@ -211,8 +252,26 @@ int iec_sock_write(IecSock fd, const uint8_t *buf, size_t n) {
   size_t sent = 0;
   while (sent < n) {
     int r = send(OSFD(fd), (const char *)buf + sent, (int)(n - sent), IEC_SEND_FLAGS);
-    if (r <= 0) return -1;
-    sent += (size_t)r;
+    if (r > 0) {
+      sent += (size_t)r;
+      continue;
+    }
+    if (r == 0) return -1;
+#ifdef _WIN32
+    if (WSAGetLastError() == WSAEWOULDBLOCK) {
+#else
+    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+#endif
+      fd_set w;
+      struct timeval tv;
+      FD_ZERO(&w);
+      FD_SET(OSFD(fd), &w);
+      tv.tv_sec = 1;
+      tv.tv_usec = 0;
+      if (select((int)fd + 1, NULL, &w, NULL, &tv) <= 0) return -1;
+      continue; /* 非阻塞套接字等可写后再发，缺省阻塞路径走不到这里 */
+    }
+    return -1;
   }
   return 0;
 }
@@ -466,6 +525,25 @@ void iec_lock_leave(void *lk) {
 #else
   pthread_mutex_unlock((pthread_mutex_t *)lk);
 #endif
+}
+
+/* 旁表锁只创建一次。多线程同时第一次进入时，丢掉多余的那把。 */
+void iec_lock_slot(void **slot) {
+  void *cur, *nw;
+  if (!slot) return;
+  cur = *slot;
+  if (!cur) {
+    nw = iec_lock_new();
+    if (!nw) return;
+#ifdef _WIN32
+    cur = InterlockedCompareExchangePointer(slot, nw, NULL);
+#else
+    cur = __sync_val_compare_and_swap(slot, (void *)0, nw);
+#endif
+    if (cur) iec_lock_free(nw);
+    else cur = nw;
+  }
+  iec_lock_enter(cur);
 }
 
 /* 打开调用方路径。Windows 上 Java/Go 传入 UTF-8，C# 传入 ANSI；先试 UTF-8 宽字符，失败再 fopen。 */

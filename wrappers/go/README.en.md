@@ -2,7 +2,7 @@
 
 [Language](../../README.md) · [中文](README.md) | **English**
 
-Load `libiec61850` with [purego](https://github.com/ebitengine/purego); **do not use cgo**. `iec61850.go` already binds all 605 public APIs with `purego.RegisterLibFunc`. Call `Load()` first, then the existing `Model` methods or the `IecXxx` function variables that match the C names. Write C `int` as `int32`.
+Load `libiec61850` with [purego](https://github.com/ebitengine/purego); **do not use cgo**. `iec61850.go` already binds all 623 public APIs with `purego.RegisterLibFunc`. Call `Load()` first, then `Model`, `Node`, `Client`, `Server`, or the `IecXxx` function variables that match the C names. Write C `int` as `int32`.
 
 Parameters: [API index](../../docs/en/api-index.md). Enums and structs: [Types](../../docs/en/types.md). Return 0 on success, a negative value on failure. ConfirmedError and DataAccessError map to IEC_ERR_*; see error codes in the types document.
 
@@ -1754,6 +1754,15 @@ var fnGooseSetSec func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32
 purego.RegisterLibFunc(&fnGooseSetSec, handle, "iec_goose_set_sec")
 ```
 
+#### `iec_goose_set_sec_next`
+
+Purpose: Register the next GOOSE 62351-6 key; alg 0 clears it
+
+```go
+var fnGooseSetSecNext func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32
+purego.RegisterLibFunc(&fnGooseSetSecNext, handle, "iec_goose_set_sec_next")
+```
+
 #### `iec_goose_decode`
 
 Purpose: Decode a GOOSE Ethernet frame: application id, state number, retransmission number, first Boolean member
@@ -1938,6 +1947,15 @@ Purpose: Set the sampled-value 62351-6 key; AES-GCM also encrypts the APDU; same
 ```go
 var fnSvSetSec func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32
 purego.RegisterLibFunc(&fnSvSetSec, handle, "iec_sv_set_sec")
+```
+
+#### `iec_sv_set_sec_next`
+
+Purpose: Register the next sampled-value 62351-6 key; same parameters as iec_sv_set_sec
+
+```go
+var fnSvSetSecNext func(unsafe.Pointer, int32, *byte, uintptr, uint32) int32
+purego.RegisterLibFunc(&fnSvSetSecNext, handle, "iec_sv_set_sec_next")
 ```
 
 #### `iec_sv_enable`
@@ -2628,6 +2646,24 @@ var fnServerPoll func(unsafe.Pointer, int32) int32
 purego.RegisterLibFunc(&fnServerPoll, handle, "iec_server_poll")
 ```
 
+#### `iec_server_set_nonblock`
+
+Purpose: Server sockets receive without blocking; default off. TLS connections still block.
+
+```go
+// Purpose: Server sockets receive without blocking; default off
+purego.RegisterLibFunc(&IecServerSetNonblock, handle, "iec_server_set_nonblock")
+```
+
+#### `iec_server_nonblock`
+
+Purpose: Whether the server receives without blocking. A NULL handle returns 0.
+
+```go
+// Purpose: Whether the server receives without blocking
+purego.RegisterLibFunc(&IecServerNonblock, handle, "iec_server_nonblock")
+```
+
 #### `iec_server_request_stop`
 
 Purpose: Request that the poll loop stop
@@ -2808,14 +2844,50 @@ var fnClientPostRead func(unsafe.Pointer, *byte, *byte) int32
 purego.RegisterLibFunc(&fnClientPostRead, handle, "iec_client_post_read")
 ```
 
-#### `iec_client_wait_mms`
+#### `iec_client_post_write`
 
-Purpose: Receive one MMS PDU (used with post_read)
+Purpose: Send a write request without receiving the response; occupies one outstanding slot
 
 ```go
-// Purpose: Receive one MMS PDU (used with post_read)
+var fnClientPostWrite func(unsafe.Pointer, *byte, *byte, *byte, uintptr) int32
+purego.RegisterLibFunc(&fnClientPostWrite, handle, "iec_client_post_write")
+```
+
+#### `iec_client_wait_mms`
+
+Purpose: Receive one MMS PDU (used with post_read / post_write)
+
+```go
+// Purpose: Receive one MMS PDU (used with post_read / post_write)
 var fnClientWaitMms func(unsafe.Pointer, *byte, uintptr, *uintptr) int32
 purego.RegisterLibFunc(&fnClientWaitMms, handle, "iec_client_wait_mms")
+```
+
+#### `iec_client_set_nonblock`
+
+Purpose: Client sockets receive without blocking; default off
+
+```go
+var fnClientSetNonblock func(unsafe.Pointer, int32) int32
+purego.RegisterLibFunc(&fnClientSetNonblock, handle, "iec_client_set_nonblock")
+```
+
+#### `iec_client_nonblock`
+
+Purpose: Whether the client receives without blocking
+
+```go
+var fnClientNonblock func(unsafe.Pointer) int32
+purego.RegisterLibFunc(&fnClientNonblock, handle, "iec_client_nonblock")
+```
+
+#### `iec_client_poll`
+
+Purpose: Scan the socket once in non-blocking mode
+
+```go
+var fnClientPoll func(unsafe.Pointer, int32) int32
+purego.RegisterLibFunc(&fnClientPoll, handle, "iec_client_poll")
 ```
 
 #### `iec_client_cancel_invoke`
@@ -3020,6 +3092,22 @@ Purpose: Prepare a file on the client side for the peer to pull
 // Purpose: Prepare a file on the client side for the peer to pull
 var fnClientFileAdd func(unsafe.Pointer, string, *byte, uintptr) int32
 purego.RegisterLibFunc(&fnClientFileAdd, handle, "iec_client_file_add")
+```
+
+#### `iec_client_set_file_chunk`
+
+Purpose: Set the FileRead chunk size used when this client serves files
+
+```go
+purego.RegisterLibFunc(&fn, handle, "iec_client_set_file_chunk")
+```
+
+#### `iec_client_file_chunk`
+
+Purpose: Read the FileRead chunk size used when this client serves files
+
+```go
+purego.RegisterLibFunc(&fn, handle, "iec_client_file_chunk")
 ```
 
 #### `iec_client_file_get`
@@ -4028,6 +4116,26 @@ var fnClientWriteVis func(unsafe.Pointer, string, string, string) int32
 purego.RegisterLibFunc(&fnClientWriteVis, handle, "iec_client_write_vis")
 ```
 
+#### `iec_client_set_vis_cap`
+
+Purpose: Record a visible-string cap used before write
+
+```go
+// Purpose: Record a visible-string cap used before write
+var fnClientSetVisCap func(unsafe.Pointer, string, string, int32) int32
+purego.RegisterLibFunc(&fnClientSetVisCap, handle, "iec_client_set_vis_cap")
+```
+
+#### `iec_client_vis_cap`
+
+Purpose: Recorded visible-string cap
+
+```go
+// Purpose: Recorded visible-string cap
+var fnClientVisCap func(unsafe.Pointer, string, string) int32
+purego.RegisterLibFunc(&fnClientVisCap, handle, "iec_client_vis_cap")
+```
+
 #### `iec_client_read_utf8`
 
 Purpose: Read Unicode255; VisibleString is accepted as UTF-8 text
@@ -4299,3 +4407,1688 @@ purego.RegisterLibFunc(&fnSgGetVis, handle, "iec_sg_get_vis")
 ```go
 purego.RegisterLibFunc(&fnSubFloat, handle, "iec_node_substitute_float")
 ```
+
+## Remaining public APIs
+
+#### `iec_time_accuracy`
+
+Purpose: iec_time_accuracy
+
+```go
+// C: int iec_time_accuracy(const uint8_t utc[8]);
+purego.RegisterLibFunc(&fn, handle, "iec_time_accuracy")
+```
+
+#### `iec_time_not_sync`
+
+Purpose: iec_time_not_sync
+
+```go
+// C: int iec_time_not_sync(const uint8_t utc[8]);
+purego.RegisterLibFunc(&fn, handle, "iec_time_not_sync")
+```
+
+#### `iec_model_load_file_ied`
+
+Purpose: iec_model_load_file_ied
+
+```go
+// C: int iec_model_load_file_ied(IecModel *model, const char *path, const char *ied, const char *ap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_load_file_ied")
+```
+
+#### `iec_model_load_memory_ied`
+
+Purpose: iec_model_load_memory_ied
+
+```go
+// C: int iec_model_load_memory_ied(IecModel *model, const char *xml, size_t len, const char *ied, const char *ap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_load_memory_ied")
+```
+
+#### `iec_scl_ied_names`
+
+Purpose: iec_scl_ied_names
+
+```go
+// C: int iec_scl_ied_names(const char *xml, size_t len, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_scl_ied_names")
+```
+
+#### `iec_scl_ap_names`
+
+Purpose: iec_scl_ap_names
+
+```go
+// C: int iec_scl_ap_names(const char *xml, size_t len, const char *ied, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_scl_ap_names")
+```
+
+#### `iec_scl_ied_names_file`
+
+Purpose: iec_scl_ied_names_file
+
+```go
+// C: int iec_scl_ied_names_file(const char *path, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_scl_ied_names_file")
+```
+
+#### `iec_scl_ap_names_file`
+
+Purpose: iec_scl_ap_names_file
+
+```go
+// C: int iec_scl_ap_names_file(const char *path, const char *ied, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_scl_ap_names_file")
+```
+
+#### `iec_model_server_dir`
+
+Purpose: iec_model_server_dir
+
+```go
+// C: int iec_model_server_dir(const IecModel *model, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_server_dir")
+```
+
+#### `iec_model_ln_dir`
+
+Purpose: iec_model_ln_dir
+
+```go
+// C: int iec_model_ln_dir(const IecModel *model, const char *domain, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ln_dir")
+```
+
+#### `iec_model_ln_objects`
+
+Purpose: iec_model_ln_objects
+
+```go
+// C: int iec_model_ln_objects(const IecModel *model, const char *domain, const char *ln, int acsi, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ln_objects")
+```
+
+#### `iec_model_dataset_dir`
+
+Purpose: iec_model_dataset_dir
+
+```go
+// C: int iec_model_dataset_dir(const IecModel *model, const char *domain, const char *item, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_dataset_dir")
+```
+
+#### `iec_model_data_dir`
+
+Purpose: iec_model_data_dir
+
+```go
+// C: int iec_model_data_dir(IecModel *model, const char *domain, const char *item, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_data_dir")
+```
+
+#### `iec_model_data_def`
+
+Purpose: iec_model_data_def
+
+```go
+// C: int iec_model_data_def(IecModel *model, const char *domain, const char *item, char *kind, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_data_def")
+```
+
+#### `iec_model_data_def_text`
+
+Purpose: iec_model_data_def_text
+
+```go
+// C: int iec_model_data_def_text(IecModel *model, const char *domain, const char *item, char *text, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_data_def_text")
+```
+
+#### `iec_model_data_read`
+
+Purpose: iec_model_data_read
+
+```go
+// C: int iec_model_data_read(IecModel *model, const char *domain, const char *item, uint8_t *dst, size_t cap, size_t *out_len);
+purego.RegisterLibFunc(&fn, handle, "iec_model_data_read")
+```
+
+#### `iec_model_data_write`
+
+Purpose: iec_model_data_write
+
+```go
+// C: int iec_model_data_write(IecModel *model, const char *domain, const char *item, const uint8_t *values, size_t len);
+purego.RegisterLibFunc(&fn, handle, "iec_model_data_write")
+```
+
+#### `iec_model_all_cb`
+
+Purpose: iec_model_all_cb
+
+```go
+// C: int iec_model_all_cb(const IecModel *model, const char *domain, const char *ln, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_all_cb")
+```
+
+#### `iec_model_all_cb_values`
+
+Purpose: iec_model_all_cb_values
+
+```go
+// C: int iec_model_all_cb_values(const IecModel *model, const char *domain, const char *ln, uint8_t *dst, size_t cap, size_t *out_len);
+purego.RegisterLibFunc(&fn, handle, "iec_model_all_cb_values")
+```
+
+#### `iec_model_set_status`
+
+Purpose: iec_model_set_status
+
+```go
+// C: int iec_model_set_status(IecModel *model, uint32_t logical, uint32_t physical);
+purego.RegisterLibFunc(&fn, handle, "iec_model_set_status")
+```
+
+#### `iec_model_ds_ref`
+
+Purpose: iec_model_ds_ref
+
+```go
+// C: int iec_model_ds_ref(const IecModel *model, const char *domain, const char *cb, int index, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ds_ref")
+```
+
+#### `iec_model_ds_element`
+
+Purpose: iec_model_ds_element
+
+```go
+// C: int iec_model_ds_element(const IecModel *model, const char *domain, const char *cb, const char *member, int *index);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ds_element")
+```
+
+#### `iec_model_ip`
+
+Purpose: iec_model_ip
+
+```go
+// C: int iec_model_ip(const IecModel *model, char *dst, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ip")
+```
+
+#### `iec_model_ip_subnet`
+
+Purpose: iec_model_ip_subnet
+
+```go
+// C: int iec_model_ip_subnet(const IecModel *model, char *dst, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ip_subnet")
+```
+
+#### `iec_model_ip_gateway`
+
+Purpose: iec_model_ip_gateway
+
+```go
+// C: int iec_model_ip_gateway(const IecModel *model, char *dst, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ip_gateway")
+```
+
+#### `iec_model_ipv6`
+
+Purpose: iec_model_ipv6
+
+```go
+// C: int iec_model_ipv6(const IecModel *model, char *dst, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ipv6")
+```
+
+#### `iec_model_ipv6_subnet`
+
+Purpose: iec_model_ipv6_subnet
+
+```go
+// C: int iec_model_ipv6_subnet(const IecModel *model, char *dst, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ipv6_subnet")
+```
+
+#### `iec_model_ipv6_gateway`
+
+Purpose: iec_model_ipv6_gateway
+
+```go
+// C: int iec_model_ipv6_gateway(const IecModel *model, char *dst, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ipv6_gateway")
+```
+
+#### `iec_model_mms_port`
+
+Purpose: iec_model_mms_port
+
+```go
+// C: uint16_t iec_model_mms_port(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_mms_port")
+```
+
+#### `iec_model_server_timeout`
+
+Purpose: iec_model_server_timeout
+
+```go
+// C: uint32_t iec_model_server_timeout(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_server_timeout")
+```
+
+#### `iec_model_auth`
+
+Purpose: iec_model_auth
+
+```go
+// C: int iec_model_auth(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_auth")
+```
+
+#### `iec_model_services`
+
+Purpose: iec_model_services
+
+```go
+// C: uint32_t iec_model_services(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_services")
+```
+
+#### `iec_model_set_to_ro`
+
+Purpose: iec_model_set_to_ro
+
+```go
+// C: int iec_model_set_to_ro(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_set_to_ro")
+```
+
+#### `iec_model_assoc_max`
+
+Purpose: iec_model_assoc_max
+
+```go
+// C: uint32_t iec_model_assoc_max(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_assoc_max")
+```
+
+#### `iec_model_conf_ds_max`
+
+Purpose: iec_model_conf_ds_max
+
+```go
+// C: uint32_t iec_model_conf_ds_max(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_conf_ds_max")
+```
+
+#### `iec_model_conf_ds_attr`
+
+Purpose: iec_model_conf_ds_attr
+
+```go
+// C: uint32_t iec_model_conf_ds_attr(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_conf_ds_attr")
+```
+
+#### `iec_model_dyn_ds_max`
+
+Purpose: iec_model_dyn_ds_max
+
+```go
+// C: uint32_t iec_model_dyn_ds_max(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_dyn_ds_max")
+```
+
+#### `iec_model_dyn_ds_attr`
+
+Purpose: iec_model_dyn_ds_attr
+
+```go
+// C: uint32_t iec_model_dyn_ds_attr(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_dyn_ds_attr")
+```
+
+#### `iec_model_conf_ds_modify`
+
+Purpose: iec_model_conf_ds_modify
+
+```go
+// C: int iec_model_conf_ds_modify(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_conf_ds_modify")
+```
+
+#### `iec_model_rpt_max`
+
+Purpose: iec_model_rpt_max
+
+```go
+// C: uint32_t iec_model_rpt_max(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_rpt_max")
+```
+
+#### `iec_model_rpt_max_buf`
+
+Purpose: iec_model_rpt_max_buf
+
+```go
+// C: uint32_t iec_model_rpt_max_buf(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_rpt_max_buf")
+```
+
+#### `iec_model_rpt_buf_conf`
+
+Purpose: iec_model_rpt_buf_conf
+
+```go
+// C: int iec_model_rpt_buf_conf(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_rpt_buf_conf")
+```
+
+#### `iec_model_sv_delivery_conf`
+
+Purpose: iec_model_sv_delivery_conf
+
+```go
+// C: int iec_model_sv_delivery_conf(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sv_delivery_conf")
+```
+
+#### `iec_model_sg_conf_resv`
+
+Purpose: iec_model_sg_conf_resv
+
+```go
+// C: int iec_model_sg_conf_resv(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sg_conf_resv")
+```
+
+#### `iec_model_comm_ipv6`
+
+Purpose: iec_model_comm_ipv6
+
+```go
+// C: int iec_model_comm_ipv6(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_comm_ipv6")
+```
+
+#### `iec_model_file_ftp`
+
+Purpose: iec_model_file_ftp
+
+```go
+// C: int iec_model_file_ftp(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_file_ftp")
+```
+
+#### `iec_model_file_ftps`
+
+Purpose: iec_model_file_ftps
+
+```go
+// C: int iec_model_file_ftps(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_file_ftps")
+```
+
+#### `iec_model_client_services`
+
+Purpose: iec_model_client_services
+
+```go
+// C: uint32_t iec_model_client_services(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_client_services")
+```
+
+#### `iec_model_client_max_attr`
+
+Purpose: iec_model_client_max_attr
+
+```go
+// C: uint32_t iec_model_client_max_attr(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_client_max_attr")
+```
+
+#### `iec_model_client_max_reports`
+
+Purpose: iec_model_client_max_reports
+
+```go
+// C: uint32_t iec_model_client_max_reports(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_client_max_reports")
+```
+
+#### `iec_model_client_max_goose`
+
+Purpose: iec_model_client_max_goose
+
+```go
+// C: uint32_t iec_model_client_max_goose(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_client_max_goose")
+```
+
+#### `iec_model_client_max_smv`
+
+Purpose: iec_model_client_max_smv
+
+```go
+// C: uint32_t iec_model_client_max_smv(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_client_max_smv")
+```
+
+#### `iec_model_sub_goose_max`
+
+Purpose: iec_model_sub_goose_max
+
+```go
+// C: uint32_t iec_model_sub_goose_max(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sub_goose_max")
+```
+
+#### `iec_model_sub_sv_max`
+
+Purpose: iec_model_sub_sv_max
+
+```go
+// C: uint32_t iec_model_sub_sv_max(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sub_sv_max")
+```
+
+#### `iec_model_sigref_max`
+
+Purpose: iec_model_sigref_max
+
+```go
+// C: uint32_t iec_model_sigref_max(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sigref_max")
+```
+
+#### `iec_model_red_prot`
+
+Purpose: iec_model_red_prot
+
+```go
+// C: uint32_t iec_model_red_prot(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_red_prot")
+```
+
+#### `iec_model_time_sync`
+
+Purpose: iec_model_time_sync
+
+```go
+// C: uint32_t iec_model_time_sync(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_time_sync")
+```
+
+#### `iec_model_goose_kda`
+
+Purpose: iec_model_goose_kda
+
+```go
+// C: int iec_model_goose_kda(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_goose_kda")
+```
+
+#### `iec_model_sv_kda`
+
+Purpose: iec_model_sv_kda
+
+```go
+// C: int iec_model_sv_kda(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sv_kda")
+```
+
+#### `iec_model_log_max`
+
+Purpose: iec_model_log_max
+
+```go
+// C: uint32_t iec_model_log_max(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_log_max")
+```
+
+#### `iec_model_goose_max`
+
+Purpose: iec_model_goose_max
+
+```go
+// C: uint32_t iec_model_goose_max(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_goose_max")
+```
+
+#### `iec_model_sv_max`
+
+Purpose: iec_model_sv_max
+
+```go
+// C: uint32_t iec_model_sv_max(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sv_max")
+```
+
+#### `iec_model_name_length`
+
+Purpose: iec_model_name_length
+
+```go
+// C: uint16_t iec_model_name_length(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_name_length")
+```
+
+#### `iec_model_conf_ln_fix_prefix`
+
+Purpose: iec_model_conf_ln_fix_prefix
+
+```go
+// C: int iec_model_conf_ln_fix_prefix(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_conf_ln_fix_prefix")
+```
+
+#### `iec_model_conf_ln_fix_inst`
+
+Purpose: iec_model_conf_ln_fix_inst
+
+```go
+// C: int iec_model_conf_ln_fix_inst(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_conf_ln_fix_inst")
+```
+
+#### `iec_model_sv_samples_per_sec`
+
+Purpose: iec_model_sv_samples_per_sec
+
+```go
+// C: int iec_model_sv_samples_per_sec(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sv_samples_per_sec")
+```
+
+#### `iec_model_sv_pdc_timestamp`
+
+Purpose: iec_model_sv_pdc_timestamp
+
+```go
+// C: int iec_model_sv_pdc_timestamp(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sv_pdc_timestamp")
+```
+
+#### `iec_model_sv_synch_src_id`
+
+Purpose: iec_model_sv_synch_src_id
+
+```go
+// C: int iec_model_sv_synch_src_id(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sv_synch_src_id")
+```
+
+#### `iec_model_sv_rate_count`
+
+Purpose: iec_model_sv_rate_count
+
+```go
+// C: int iec_model_sv_rate_count(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sv_rate_count")
+```
+
+#### `iec_model_sv_rate_at`
+
+Purpose: iec_model_sv_rate_at
+
+```go
+// C: int iec_model_sv_rate_at(const IecModel *model, int index, uint32_t *rate, int *kind);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sv_rate_at")
+```
+
+#### `iec_model_cb_setting`
+
+Purpose: iec_model_cb_setting
+
+```go
+// C: int iec_model_cb_setting(const IecModel *model, int kind);
+purego.RegisterLibFunc(&fn, handle, "iec_model_cb_setting")
+```
+
+#### `iec_model_physconn`
+
+Purpose: iec_model_physconn
+
+```go
+// C: int iec_model_physconn(const IecModel *model, char *type, size_t tcap, char *plug, size_t pcap, char *cable, size_t ccap, char *port, size_t ocap);
+purego.RegisterLibFunc(&fn, handle, "iec_model_physconn")
+```
+
+#### `iec_report_clients`
+
+Purpose: iec_report_clients
+
+```go
+// C: int iec_report_clients(const IecModel *model, int index, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_report_clients")
+```
+
+#### `iec_goose_ied_names`
+
+Purpose: iec_goose_ied_names
+
+```go
+// C: int iec_goose_ied_names(const IecModel *model, int index, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_goose_ied_names")
+```
+
+#### `iec_sv_ied_names`
+
+Purpose: iec_sv_ied_names
+
+```go
+// C: int iec_sv_ied_names(const IecModel *model, int index, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_sv_ied_names")
+```
+
+#### `iec_sv_sub_count`
+
+Purpose: iec_sv_sub_count
+
+```go
+// C: int iec_sv_sub_count(const IecModel *model, int index);
+purego.RegisterLibFunc(&fn, handle, "iec_sv_sub_count")
+```
+
+#### `iec_sv_sub_at`
+
+Purpose: iec_sv_sub_at
+
+```go
+// C: int iec_sv_sub_at(const IecModel *model, int index, int i, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_sv_sub_at")
+```
+
+#### `iec_model_edition`
+
+Purpose: iec_model_edition
+
+```go
+// C: int iec_model_edition(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_edition")
+```
+
+#### `iec_model_edition_name`
+
+Purpose: iec_model_edition_name
+
+```go
+// C: const char *iec_model_edition_name(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_edition_name")
+```
+
+#### `iec_model_set_edition`
+
+Purpose: iec_model_set_edition
+
+```go
+// C: int iec_model_set_edition(IecModel *model, int edition);
+purego.RegisterLibFunc(&fn, handle, "iec_model_set_edition")
+```
+
+#### `iec_model_edition_has`
+
+Purpose: iec_model_edition_has
+
+```go
+// C: int iec_model_edition_has(const IecModel *model, int feat);
+purego.RegisterLibFunc(&fn, handle, "iec_model_edition_has")
+```
+
+#### `iec_model_scl_ns_version`
+
+Purpose: iec_model_scl_ns_version
+
+```go
+// C: const char *iec_model_scl_ns_version(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_scl_ns_version")
+```
+
+#### `iec_model_scl_ns_revision`
+
+Purpose: iec_model_scl_ns_revision
+
+```go
+// C: const char *iec_model_scl_ns_revision(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_scl_ns_revision")
+```
+
+#### `iec_model_scl_ns_release`
+
+Purpose: iec_model_scl_ns_release
+
+```go
+// C: const char *iec_model_scl_ns_release(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_scl_ns_release")
+```
+
+#### `iec_model_scl_release`
+
+Purpose: iec_model_scl_release
+
+```go
+// C: const char *iec_model_scl_release(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_scl_release")
+```
+
+#### `iec_model_header_id`
+
+Purpose: iec_model_header_id
+
+```go
+// C: const char *iec_model_header_id(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_header_id")
+```
+
+#### `iec_node_set_int64`
+
+Purpose: iec_node_set_int64
+
+```go
+// C: int iec_node_set_int64(IecNode *node, int64_t value);
+purego.RegisterLibFunc(&fn, handle, "iec_node_set_int64")
+```
+
+#### `iec_node_get_int64`
+
+Purpose: iec_node_get_int64
+
+```go
+// C: int iec_node_get_int64(const IecNode *node, int64_t *value);
+purego.RegisterLibFunc(&fn, handle, "iec_node_get_int64")
+```
+
+#### `iec_node_set_uint`
+
+Purpose: iec_node_set_uint
+
+```go
+// C: int iec_node_set_uint(IecNode *node, uint32_t value);
+purego.RegisterLibFunc(&fn, handle, "iec_node_set_uint")
+```
+
+#### `iec_node_get_uint`
+
+Purpose: iec_node_get_uint
+
+```go
+// C: int iec_node_get_uint(const IecNode *node, uint32_t *value);
+purego.RegisterLibFunc(&fn, handle, "iec_node_get_uint")
+```
+
+#### `iec_node_set_uint64`
+
+Purpose: iec_node_set_uint64
+
+```go
+// C: int iec_node_set_uint64(IecNode *node, uint64_t value);
+purego.RegisterLibFunc(&fn, handle, "iec_node_set_uint64")
+```
+
+#### `iec_node_get_uint64`
+
+Purpose: iec_node_get_uint64
+
+```go
+// C: int iec_node_get_uint64(const IecNode *node, uint64_t *value);
+purego.RegisterLibFunc(&fn, handle, "iec_node_get_uint64")
+```
+
+#### `iec_node_set_double`
+
+Purpose: iec_node_set_double
+
+```go
+// C: int iec_node_set_double(IecNode *node, double value);
+purego.RegisterLibFunc(&fn, handle, "iec_node_set_double")
+```
+
+#### `iec_node_get_double`
+
+Purpose: iec_node_get_double
+
+```go
+// C: int iec_node_get_double(const IecNode *node, double *value);
+purego.RegisterLibFunc(&fn, handle, "iec_node_get_double")
+```
+
+#### `iec_node_set_utf8`
+
+Purpose: iec_node_set_utf8
+
+```go
+// C: int iec_node_set_utf8(IecNode *node, const char *text);
+purego.RegisterLibFunc(&fn, handle, "iec_node_set_utf8")
+```
+
+#### `iec_node_get_utf8`
+
+Purpose: iec_node_get_utf8
+
+```go
+// C: int iec_node_get_utf8(const IecNode *node, char *dst, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_node_get_utf8")
+```
+
+#### `iec_node_set_btime`
+
+Purpose: iec_node_set_btime
+
+```go
+// C: int iec_node_set_btime(IecNode *node, const uint8_t btime[6]);
+purego.RegisterLibFunc(&fn, handle, "iec_node_set_btime")
+```
+
+#### `iec_node_get_btime`
+
+Purpose: iec_node_get_btime
+
+```go
+// C: int iec_node_get_btime(const IecNode *node, uint8_t btime[6]);
+purego.RegisterLibFunc(&fn, handle, "iec_node_get_btime")
+```
+
+#### `iec_node_substitute_float`
+
+Purpose: iec_node_substitute_float
+
+```go
+// C: int iec_node_substitute_float(IecNode *node, int enabled, float value, uint16_t quality);
+purego.RegisterLibFunc(&fn, handle, "iec_node_substitute_float")
+```
+
+#### `iec_node_substitute_vis`
+
+Purpose: iec_node_substitute_vis
+
+```go
+// C: int iec_node_substitute_vis(IecNode *node, int enabled, const char *text, uint16_t quality);
+purego.RegisterLibFunc(&fn, handle, "iec_node_substitute_vis")
+```
+
+#### `iec_node_substitute_uint`
+
+Purpose: iec_node_substitute_uint
+
+```go
+// C: int iec_node_substitute_uint(IecNode *node, int enabled, uint32_t value, uint16_t quality);
+purego.RegisterLibFunc(&fn, handle, "iec_node_substitute_uint")
+```
+
+#### `iec_node_sub_on`
+
+Purpose: iec_node_sub_on
+
+```go
+// C: int iec_node_sub_on(const IecNode *node);
+purego.RegisterLibFunc(&fn, handle, "iec_node_sub_on")
+```
+
+#### `iec_node_sub_quality`
+
+Purpose: iec_node_sub_quality
+
+```go
+// C: int iec_node_sub_quality(const IecNode *node, uint16_t *quality);
+purego.RegisterLibFunc(&fn, handle, "iec_node_sub_quality")
+```
+
+#### `iec_node_saddr`
+
+Purpose: iec_node_saddr
+
+```go
+// C: const char *iec_node_saddr(const IecNode *node);
+purego.RegisterLibFunc(&fn, handle, "iec_node_saddr")
+```
+
+#### `iec_model_sim_active`
+
+Purpose: iec_model_sim_active
+
+```go
+// C: int iec_model_sim_active(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_sim_active")
+```
+
+#### `iec_watch_refresh`
+
+Purpose: iec_watch_refresh
+
+```go
+// C: void iec_watch_refresh(IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_watch_refresh")
+```
+
+#### `iec_control_select_value`
+
+Purpose: iec_control_select_value
+
+```go
+// C: int iec_control_select_value(IecModel *model, const char *ref, const IecCtlCmd *cmd, int *add_cause);
+purego.RegisterLibFunc(&fn, handle, "iec_control_select_value")
+```
+
+#### `iec_control_count`
+
+Purpose: iec_control_count
+
+```go
+// C: int iec_control_count(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_control_count")
+```
+
+#### `iec_control_ref`
+
+Purpose: iec_control_ref
+
+```go
+// C: int iec_control_ref(const IecModel *model, int index, char *ref, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_control_ref")
+```
+
+#### `iec_control_remain_ms`
+
+Purpose: iec_control_remain_ms
+
+```go
+// C: int iec_control_remain_ms(const IecModel *model, const char *ref);
+purego.RegisterLibFunc(&fn, handle, "iec_control_remain_ms")
+```
+
+#### `iec_control_timed`
+
+Purpose: iec_control_timed
+
+```go
+// C: int iec_control_timed(const IecModel *model, const char *ref, int *pending);
+purego.RegisterLibFunc(&fn, handle, "iec_control_timed")
+```
+
+#### `iec_control_oper_tm`
+
+Purpose: iec_control_oper_tm
+
+```go
+// C: int iec_control_oper_tm(const IecModel *model, const char *ref, uint8_t oper_tm[8]);
+purego.RegisterLibFunc(&fn, handle, "iec_control_oper_tm")
+```
+
+#### `iec_control_timed_remain_s`
+
+Purpose: iec_control_timed_remain_s
+
+```go
+// C: int iec_control_timed_remain_s(const IecModel *model, const char *ref);
+purego.RegisterLibFunc(&fn, handle, "iec_control_timed_remain_s")
+```
+
+#### `iec_control_model`
+
+Purpose: iec_control_model
+
+```go
+// C: int iec_control_model(const IecModel *model, const char *ref, int *ctl_model);
+purego.RegisterLibFunc(&fn, handle, "iec_control_model")
+```
+
+#### `iec_model_ld_mod`
+
+Purpose: iec_model_ld_mod
+
+```go
+// C: int iec_model_ld_mod(const IecModel *model, const char *domain);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ld_mod")
+```
+
+#### `iec_model_ld_health`
+
+Purpose: iec_model_ld_health
+
+```go
+// C: int iec_model_ld_health(const IecModel *model, const char *domain);
+purego.RegisterLibFunc(&fn, handle, "iec_model_ld_health")
+```
+
+#### `iec_sg_set_float`
+
+Purpose: iec_sg_set_float
+
+```go
+// C: int iec_sg_set_float(IecModel *model, const char *ref, float value);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_set_float")
+```
+
+#### `iec_sg_set_vis`
+
+Purpose: iec_sg_set_vis
+
+```go
+// C: int iec_sg_set_vis(IecModel *model, const char *ref, const char *text);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_set_vis")
+```
+
+#### `iec_sg_set_uint`
+
+Purpose: iec_sg_set_uint
+
+```go
+// C: int iec_sg_set_uint(IecModel *model, const char *ref, uint32_t value);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_set_uint")
+```
+
+#### `iec_sg_get_int`
+
+Purpose: iec_sg_get_int
+
+```go
+// C: int iec_sg_get_int(const IecModel *model, const char *ref, int32_t *value);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_int")
+```
+
+#### `iec_sg_get_float`
+
+Purpose: iec_sg_get_float
+
+```go
+// C: int iec_sg_get_float(const IecModel *model, const char *ref, float *value);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_float")
+```
+
+#### `iec_sg_get_vis`
+
+Purpose: iec_sg_get_vis
+
+```go
+// C: int iec_sg_get_vis(const IecModel *model, const char *ref, char *dst, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_vis")
+```
+
+#### `iec_sg_get_uint`
+
+Purpose: iec_sg_get_uint
+
+```go
+// C: int iec_sg_get_uint(const IecModel *model, const char *ref, uint32_t *value);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_uint")
+```
+
+#### `iec_sg_get_int64`
+
+Purpose: iec_sg_get_int64
+
+```go
+// C: int iec_sg_get_int64(const IecModel *model, const char *ref, int64_t *value);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_int64")
+```
+
+#### `iec_sg_get_uint64`
+
+Purpose: iec_sg_get_uint64
+
+```go
+// C: int iec_sg_get_uint64(const IecModel *model, const char *ref, uint64_t *value);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_uint64")
+```
+
+#### `iec_sg_get_double`
+
+Purpose: iec_sg_get_double
+
+```go
+// C: int iec_sg_get_double(const IecModel *model, const char *ref, double *value);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_double")
+```
+
+#### `iec_sg_get_utf8`
+
+Purpose: iec_sg_get_utf8
+
+```go
+// C: int iec_sg_get_utf8(const IecModel *model, const char *ref, char *dst, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_utf8")
+```
+
+#### `iec_sg_get_utc`
+
+Purpose: iec_sg_get_utc
+
+```go
+// C: int iec_sg_get_utc(const IecModel *model, const char *ref, uint8_t utc[8]);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_utc")
+```
+
+#### `iec_sg_get_octet`
+
+Purpose: iec_sg_get_octet
+
+```go
+// C: int iec_sg_get_octet(const IecModel *model, const char *ref, uint8_t *dst, size_t cap, size_t *out_n);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_octet")
+```
+
+#### `iec_sg_get_int128`
+
+Purpose: iec_sg_get_int128
+
+```go
+// C: int iec_sg_get_int128(const IecModel *model, const char *ref, uint8_t be[16]);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_int128")
+```
+
+#### `iec_sg_get_uint128`
+
+Purpose: iec_sg_get_uint128
+
+```go
+// C: int iec_sg_get_uint128(const IecModel *model, const char *ref, uint8_t be[16]);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_uint128")
+```
+
+#### `iec_sg_get_bitstr`
+
+Purpose: iec_sg_get_bitstr
+
+```go
+// C: int iec_sg_get_bitstr(const IecModel *model, const char *ref, uint32_t *bits, int *bit_len);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_bitstr")
+```
+
+#### `iec_sg_get_bitstr_bytes`
+
+Purpose: iec_sg_get_bitstr_bytes
+
+```go
+// C: int iec_sg_get_bitstr_bytes(const IecModel *model, const char *ref, uint8_t *dst, size_t cap, int *bit_len);
+purego.RegisterLibFunc(&fn, handle, "iec_sg_get_bitstr_bytes")
+```
+
+#### `iec_report_client_count`
+
+Purpose: iec_report_client_count
+
+```go
+// C: int iec_report_client_count(const IecModel *model, int index);
+purego.RegisterLibFunc(&fn, handle, "iec_report_client_count")
+```
+
+#### `iec_report_client_at`
+
+Purpose: iec_report_client_at
+
+```go
+// C: int iec_report_client_at(const IecModel *model, int index, int i, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_report_client_at")
+```
+
+#### `iec_report_set_resv_excl`
+
+Purpose: iec_report_set_resv_excl
+
+```go
+// C: int iec_report_set_resv_excl(IecModel *model, int index, int exclusive);
+purego.RegisterLibFunc(&fn, handle, "iec_report_set_resv_excl")
+```
+
+#### `iec_report_buf_cap`
+
+Purpose: iec_report_buf_cap
+
+```go
+// C: int iec_report_buf_cap(const IecModel *model, int index);
+purego.RegisterLibFunc(&fn, handle, "iec_report_buf_cap")
+```
+
+#### `iec_report_inclusion`
+
+Purpose: iec_report_inclusion
+
+```go
+// C: int iec_report_inclusion(const uint8_t *pdu, size_t len, uint8_t *bits, size_t cap, int *nbits);
+purego.RegisterLibFunc(&fn, handle, "iec_report_inclusion")
+```
+
+#### `iec_report_reason`
+
+Purpose: iec_report_reason
+
+```go
+// C: int iec_report_reason(const uint8_t *pdu, size_t len, uint8_t *reason, size_t cap, int *nmem);
+purego.RegisterLibFunc(&fn, handle, "iec_report_reason")
+```
+
+#### `iec_report_reasm`
+
+Purpose: Append one report segment into the caller buffer
+
+```go
+purego.RegisterLibFunc(&fn, handle, "iec_report_reasm")
+```
+
+#### `iec_goose_element`
+
+Purpose: iec_goose_element
+
+```go
+// C: int iec_goose_element(const IecModel *model, const char *domain, const char *gocb, const char *member, int *index);
+purego.RegisterLibFunc(&fn, handle, "iec_goose_element")
+```
+
+#### `iec_goose_sub_count`
+
+Purpose: iec_goose_sub_count
+
+```go
+// C: int iec_goose_sub_count(const IecModel *model, int index);
+purego.RegisterLibFunc(&fn, handle, "iec_goose_sub_count")
+```
+
+#### `iec_goose_sub_at`
+
+Purpose: iec_goose_sub_at
+
+```go
+// C: int iec_goose_sub_at(const IecModel *model, int index, int i, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_goose_sub_at")
+```
+
+#### `iec_sv_ref`
+
+Purpose: iec_sv_ref
+
+```go
+// C: int iec_sv_ref(const IecModel *model, const char *domain, const char *svcb, int index, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_sv_ref")
+```
+
+#### `iec_sv_element`
+
+Purpose: iec_sv_element
+
+```go
+// C: int iec_sv_element(const IecModel *model, const char *domain, const char *svcb, const char *member, int *index);
+purego.RegisterLibFunc(&fn, handle, "iec_sv_element")
+```
+
+#### `iec_sv_set_opt`
+
+Purpose: iec_sv_set_opt
+
+```go
+// C: int iec_sv_set_opt(IecModel *model, int index, uint32_t opt);
+purego.RegisterLibFunc(&fn, handle, "iec_sv_set_opt")
+```
+
+#### `iec_sv_set_qinq`
+
+Purpose: iec_sv_set_qinq
+
+```go
+// C: int iec_sv_set_qinq(IecModel *model, int index, uint16_t outer);
+purego.RegisterLibFunc(&fn, handle, "iec_sv_set_qinq")
+```
+
+#### `iec_goose_set_qinq`
+
+Purpose: iec_goose_set_qinq
+
+```go
+// C: int iec_goose_set_qinq(IecModel *model, int index, uint16_t outer);
+purego.RegisterLibFunc(&fn, handle, "iec_goose_set_qinq")
+```
+
+#### `iec_sv_qinq`
+
+Purpose: iec_sv_qinq
+
+```go
+// C: int iec_sv_qinq(const IecModel *model, int index, uint16_t *outer);
+purego.RegisterLibFunc(&fn, handle, "iec_sv_qinq")
+```
+
+#### `iec_goose_qinq`
+
+Purpose: iec_goose_qinq
+
+```go
+// C: int iec_goose_qinq(const IecModel *model, int index, uint16_t *outer);
+purego.RegisterLibFunc(&fn, handle, "iec_goose_qinq")
+```
+
+#### `iec_goose_fixed`
+
+Purpose: iec_goose_fixed
+
+```go
+// C: int iec_goose_fixed(const IecModel *model, int index);
+purego.RegisterLibFunc(&fn, handle, "iec_goose_fixed")
+```
+
+#### `iec_sv_fixed`
+
+Purpose: iec_sv_fixed
+
+```go
+// C: int iec_sv_fixed(const IecModel *model, int index);
+purego.RegisterLibFunc(&fn, handle, "iec_sv_fixed")
+```
+
+#### `iec_log_vars`
+
+Purpose: iec_log_vars
+
+```go
+// C: int iec_log_vars(const IecModel *model, const char *name, uint8_t *dst, size_t cap, size_t *out_len);
+purego.RegisterLibFunc(&fn, handle, "iec_log_vars")
+```
+
+#### `iec_log_after`
+
+Purpose: iec_log_after
+
+```go
+// C: int iec_log_after(const IecModel *model, const char *name, const uint8_t *entry, size_t n, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_log_after")
+```
+
+#### `iec_log_by_time`
+
+Purpose: iec_log_by_time
+
+```go
+// C: int iec_log_by_time(const IecModel *model, const char *name, uint32_t start_ms, uint32_t stop_ms, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_log_by_time")
+```
+
+#### `iec_log_names`
+
+Purpose: iec_log_names
+
+```go
+// C: int iec_log_names(const IecModel *model, char *buf, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_log_names")
+```
+
+#### `iec_file_count`
+
+Purpose: iec_file_count
+
+```go
+// C: int iec_file_count(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_file_count")
+```
+
+#### `iec_file_name`
+
+Purpose: iec_file_name
+
+```go
+// C: int iec_file_name(const IecModel *model, int index, char *name, size_t cap);
+purego.RegisterLibFunc(&fn, handle, "iec_file_name")
+```
+
+#### `iec_file_attr`
+
+Purpose: iec_file_attr
+
+```go
+// C: int iec_file_attr(const IecModel *model, const char *name, uint32_t *size, uint32_t *mtime);
+purego.RegisterLibFunc(&fn, handle, "iec_file_attr")
+```
+
+#### `iec_file_obtain`
+
+Purpose: iec_file_obtain
+
+```go
+// C: int iec_file_obtain(IecModel *model, const char *source, const char *dest);
+purego.RegisterLibFunc(&fn, handle, "iec_file_obtain")
+```
+
+#### `iec_model_set_file_chunk`
+
+Purpose: Set the FileRead chunk limit; 0 restores 4096.
+
+```go
+// C: int iec_model_set_file_chunk(IecModel *model, size_t n);
+purego.RegisterLibFunc(&fn, handle, "iec_model_set_file_chunk")
+```
+
+#### `iec_model_file_chunk`
+
+Purpose: Current FileRead chunk length. A NULL model returns 4096.
+
+```go
+// C: size_t iec_model_file_chunk(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_file_chunk")
+```
+
+#### `iec_model_set_obtain_queue`
+
+Purpose: Whether ObtainFile queues when busy. Default off; a busy request still returns DENIED.
+
+```go
+// C: int iec_model_set_obtain_queue(IecModel *model, int on);
+purego.RegisterLibFunc(&fn, handle, "iec_model_set_obtain_queue")
+```
+
+#### `iec_model_obtain_queue`
+
+Purpose: Whether ObtainFile queueing is on.
+
+```go
+// C: int iec_model_obtain_queue(const IecModel *model);
+purego.RegisterLibFunc(&fn, handle, "iec_model_obtain_queue")
+```
+
+#### `iec_server_abort`
+
+Purpose: iec_server_abort
+
+```go
+// C: int iec_server_abort(IecServer *server, uint32_t conn_id);
+purego.RegisterLibFunc(&fn, handle, "iec_server_abort")
+```
+
+#### `iec_client_set_edition`
+
+Purpose: iec_client_set_edition
+
+```go
+// C: int iec_client_set_edition(IecClient *client, int edition);
+purego.RegisterLibFunc(&fn, handle, "iec_client_set_edition")
+```
+
+#### `iec_client_edition`
+
+Purpose: iec_client_edition
+
+```go
+// C: int iec_client_edition(const IecClient *client);
+purego.RegisterLibFunc(&fn, handle, "iec_client_edition")
+```
+
+#### `iec_client_edition_name`
+
+Purpose: iec_client_edition_name
+
+```go
+// C: const char *iec_client_edition_name(const IecClient *client);
+purego.RegisterLibFunc(&fn, handle, "iec_client_edition_name")
+```
+
+#### `iec_client_read_alt`
+
+Purpose: iec_client_read_alt
+
+```go
+// C: int iec_client_read_alt(IecClient *client, const char *domain, const char *item, int index, const char *comp, uint8_t *dst, size_t cap, size_t *out_len);
+purego.RegisterLibFunc(&fn, handle, "iec_client_read_alt")
+```
+
+#### `iec_client_write_alt`
+
+Purpose: iec_client_write_alt
+
+```go
+// C: int iec_client_write_alt(IecClient *client, const char *domain, const char *item, int index, const char *comp, const uint8_t *val, size_t n);
+purego.RegisterLibFunc(&fn, handle, "iec_client_write_alt")
+```
+
+#### `iec_client_parse_report`
+
+Purpose: iec_client_parse_report
+
+```go
+// C: int iec_client_parse_report(IecClient *client, IecRptPdu *out, uint8_t *data, size_t cap, size_t *data_len);
+purego.RegisterLibFunc(&fn, handle, "iec_client_parse_report")
+```
+
+#### `iec_client_write_control_cmd`
+
+Purpose: iec_client_write_control_cmd
+
+```go
+// C: int iec_client_write_control_cmd(IecClient *client, const char *domain, const char *item, const IecCtlCmd *cmd);
+purego.RegisterLibFunc(&fn, handle, "iec_client_write_control_cmd")
+```
+
+#### `iec_client_log_vars`
+
+Purpose: iec_client_log_vars
+
+```go
+// C: int iec_client_log_vars(IecClient *client, const char *journal, uint8_t *dst, size_t cap, size_t *out_len);
+purego.RegisterLibFunc(&fn, handle, "iec_client_log_vars")
+```
+
+#### `iec_edition_ns`
+
+Purpose: iec_edition_ns
+
+```go
+// C: const char *iec_edition_ns(int edition);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_ns")
+```
+
+#### `iec_edition_from_scl`
+
+Purpose: iec_edition_from_scl
+
+```go
+// C: int iec_edition_from_scl(const char *version, const char *revision, const char *release);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_from_scl")
+```
+
+#### `iec_edition_allows`
+
+Purpose: iec_edition_allows
+
+```go
+// C: int iec_edition_allows(int edition, int need);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_allows")
+```
+
+#### `iec_edition_has`
+
+Purpose: iec_edition_has
+
+```go
+// C: int iec_edition_has(int edition, int feat);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_has")
+```
+
+#### `iec_edition_feat_name`
+
+Purpose: iec_edition_feat_name
+
+```go
+// C: const char *iec_edition_feat_name(int feat);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_feat_name")
+```
+
+#### `iec_edition_features`
+
+Purpose: iec_edition_features
+
+```go
+// C: const char *iec_edition_features(int edition);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_features")
+```
+
+#### `iec_edition_latest`
+
+Purpose: iec_edition_latest
+
+```go
+// C: int iec_edition_latest(void);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_latest")
+```
+
+#### `iec_edition_count`
+
+Purpose: iec_edition_count
+
+```go
+// C: int iec_edition_count(void);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_count")
+```
+
+#### `iec_edition_at`
+
+Purpose: iec_edition_at
+
+```go
+// C: int iec_edition_at(int index);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_at")
+```
+
+#### `iec_edition_names`
+
+Purpose: iec_edition_names
+
+```go
+// C: const char *iec_edition_names(void);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_names")
+```
+
+#### `iec_edition_backward_ok`
+
+Purpose: iec_edition_backward_ok
+
+```go
+// C: int iec_edition_backward_ok(void);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_backward_ok")
+```
+
+#### `iec_edition_mms_superset`
+
+Purpose: iec_edition_mms_superset
+
+```go
+// C: int iec_edition_mms_superset(int newer, int older);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_mms_superset")
+```
+
+#### `iec_edition_wire_compat`
+
+Purpose: iec_edition_wire_compat
+
+```go
+// C: int iec_edition_wire_compat(int a, int b);
+purego.RegisterLibFunc(&fn, handle, "iec_edition_wire_compat")
+```
+
+#### `iec_eth_apdu_qinq`
+
+Purpose: iec_eth_apdu_qinq
+
+```go
+// C: size_t iec_eth_apdu_qinq(uint8_t *frame, size_t cap, const uint8_t dst[6], const uint8_t src[6], int vlan, uint8_t prio, uint16_t vlan_id, uint16_t vlan_outer, uint16_t etype, uint16_t appid, const uint8_t *apdu, size_t apdu_len, int sim);
+purego.RegisterLibFunc(&fn, handle, "iec_eth_apdu_qinq")
+```
+

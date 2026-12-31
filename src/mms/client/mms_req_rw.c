@@ -188,6 +188,13 @@ static int write_request(IecBuf *b, uint32_t invoke, const char *domain, const c
   return 0;
 }
 
+/* 编码一条已编好的 MMS Data 写请求。
+   b BER 缓冲；invoke invokeID；domain MMS 域名；item MMS 对象名；val 一条 Data；n 长度。 */
+int iec_mms_write_request(IecBuf *b, uint32_t invoke, const char *domain, const char *item, const uint8_t *val, size_t n) {
+  if (!b || !domain || !item || !val || n == 0) return -1;
+  return write_request(b, invoke, domain, item, val, n);
+}
+
 /* 把已经编好的值放进写请求，并释放临时缓冲。
    b BER 缓冲；invoke invokeID；domain MMS 域名；item MMS 对象名；v 写入值。 */
 static int write_value(IecBuf *b, uint32_t invoke, const char *domain, const char *item, IecBuf *v) {

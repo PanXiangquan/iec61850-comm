@@ -408,3 +408,39 @@ const char *iec_client_last_error(const IecClient *client);
 **返回：** 最近一次错误文本；无错误为空串。不要 free。
 
 </details>
+
+<a id="fn-iec_client_set_nonblock"></a>
+<details>
+<summary><code>iec_client_set_nonblock</code> — 客户端套接字非阻塞收包；缺省关闭</summary>
+
+`on` 非 0 时按非阻塞收 TPKT，半截帧留到下一轮 `iec_client_poll`。缺省 0，仍阻塞收满 TPKT。关联前打开则 TLS 握手和 COTP/MMS 关联也按非阻塞收，并用 connect 的 timeout_ms 等待；缺省关联仍阻塞。非阻塞模式下确认读写请用 `post_read` / `post_write` / `wait_mms`。
+
+```c
+int iec_client_set_nonblock(IecClient *client, int on);
+```
+
+</details>
+
+<a id="fn-iec_client_nonblock"></a>
+<details>
+<summary><code>iec_client_nonblock</code> — 客户端是否按非阻塞收包</summary>
+
+客户端是否按非阻塞收包。空句柄返回 0。
+
+```c
+int iec_client_nonblock(const IecClient *client);
+```
+
+</details>
+
+<a id="fn-iec_client_poll"></a>
+<details>
+<summary><code>iec_client_poll</code> — 非阻塞时扫一次套接字</summary>
+
+非阻塞时扫一次套接字：InformationReport 入报告队列，确认 PDU 留给 `wait_mms`。`timeout_ms` 为 0 只扫一遍。缺省阻塞时不主动收包，避免抢走确认读写。
+
+```c
+int iec_client_poll(IecClient *client, int timeout_ms);
+```
+
+</details>

@@ -83,6 +83,38 @@ static void test_sec(const char *path) {
   expect(iec_goose_decode(bad, slen, id, sizeof(id), &st, &sq, &val, &has) != IEC_OK, "goose gcm bad tag");
   expect(iec_goose_set_sec(m, 0, NULL, 0, 0) == IEC_OK, "goose sec off");
   expect(iec_goose_decode(unsigned_fr, ulen, id, sizeof(id), &st, &sq, &val, &has) == IEC_OK, "goose unsigned again");
+  {
+    uint8_t nextk[32];
+    uint8_t cur_fr[2048], next_fr[2048];
+    size_t cur_n = 0, next_n = 0;
+    IecModel *peer = NULL;
+    for (i = 0; i < sizeof(nextk); i++) nextk[i] = (uint8_t)(0xC0 + i);
+    expect(iec_goose_set_sec(m, IEC_SEC_HMAC_SHA256, key, 32, 7) == IEC_OK, "goose sec again");
+    expect(iec_goose_set_sec_next(m, IEC_SEC_HMAC_SHA256, nextk, 32, 8) == IEC_OK, "goose next key");
+    g_frames = 0;
+    iec_node_set_bool(n, 1);
+    iec_goose_tick(m, 35000);
+    expect(g_frames >= 1, "goose next signed");
+    cur_n = g_flen;
+    memcpy(cur_fr, g_frame, cur_n);
+    expect(iec_goose_decode(cur_fr, cur_n, id, sizeof(id), &st, &sq, &val, &has) == IEC_OK, "goose current with next");
+    expect(iec_goose_set_sec(m, IEC_SEC_HMAC_SHA256, nextk, 32, 8) == IEC_OK, "goose rotate to next");
+    g_frames = 0;
+    iec_node_set_bool(n, 0);
+    iec_goose_tick(m, 36000);
+    expect(g_frames >= 1, "goose rotated frame");
+    next_n = g_flen;
+    memcpy(next_fr, g_frame, next_n);
+    expect(iec_goose_set_sec(m, 0, NULL, 0, 0) == IEC_OK, "goose sec off before peer");
+    expect(iec_goose_set_sec_next(m, 0, NULL, 0, 0) == IEC_OK, "goose next off before peer");
+    peer = iec_model_create();
+    expect(peer && iec_model_load_file(peer, path) == IEC_OK, "peer model");
+    expect(iec_goose_set_sec(peer, IEC_SEC_HMAC_SHA256, key, 32, 7) == IEC_OK, "peer old current");
+    expect(iec_goose_decode(next_fr, next_n, id, sizeof(id), &st, &sq, &val, &has) != IEC_OK, "peer rejects rotated kid");
+    expect(iec_goose_set_sec_next(peer, IEC_SEC_HMAC_SHA256, nextk, 32, 8) == IEC_OK, "peer next key");
+    expect(iec_goose_decode(next_fr, next_n, id, sizeof(id), &st, &sq, &val, &has) == IEC_OK, "peer decode via next key");
+    iec_model_destroy(peer);
+  }
 
   iec_sv_set_hook(m, on_frame, NULL);
   expect(iec_sv_enable(m, 0, 1) == IEC_OK, "sec sv enable");

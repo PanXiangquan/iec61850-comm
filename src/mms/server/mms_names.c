@@ -531,6 +531,148 @@ static int frsm_owned(IecModel *model, int32_t id, uint32_t client_id) {
   return slot;
 }
 
+#define IEC_OBTAIN_Q 8 /* 忙时最多再排 8 条 ObtainFile */
+
+typedef struct IecObtainQ {
+  IecModel *m; /* 所属模型 */
+  int on; /* 非 0 打开排队 */
+  int n; /* 队列长度 */
+  uint32_t owner[IEC_OBTAIN_Q]; /* 发起连接号 */
+  uint32_t invoke[IEC_OBTAIN_Q]; /* 原 ObtainFile invoke */
+  char src[IEC_OBTAIN_Q][IEC_MMS_ITEM_MAX]; /* 源文件名 */
+  char dst[IEC_OBTAIN_Q][IEC_MMS_ITEM_MAX]; /* 目标文件名 */
+} IecObtainQ;
+
+static IecObtainQ g_oq[16];
+static void *g_oq_lock;
+
+/* 排队旁表跨模型共用。 */
+static void oq_lock(void) { iec_lock_slot(&g_oq_lock); }
+
+static void oq_unlock(void) { iec_lock_leave(g_oq_lock); }
+
+/* 找到或占用一条 ObtainFile 排队槽。调用方已持锁。 */
+static IecObtainQ *obtain_q_slot(IecModel *model, int create) {
+  int i, free_i = -1;
+  if (!model) return NULL;
+  for (i = 0; i < 16; i++) {
+    if (g_oq[i].m == model) return &g_oq[i];
+    if (!g_oq[i].m && free_i < 0) free_i = i;
+  }
+  if (!create || free_i < 0) return NULL;
+  memset(&g_oq[free_i], 0, sizeof(g_oq[free_i]));
+  g_oq[free_i].m = model;
+  return &g_oq[free_i];
+}
+
+/* 打开或关闭 ObtainFile 排队。缺省关闭。 */
+int iec_model_set_obtain_queue(IecModel *model, int on) {
+  IecObtainQ *q;
+  if (!model) return IEC_ERR_ARG;
+  oq_lock();
+  q = obtain_q_slot(model, 1);
+  if (!q) {
+    oq_unlock();
+    return IEC_ERR_NOMEM;
+  }
+  q->on = on ? 1 : 0;
+  if (!q->on) q->n = 0;
+  oq_unlock();
+  return IEC_OK;
+}
+
+/* ObtainFile 排队是否打开。 */
+int iec_model_obtain_queue(const IecModel *model) {
+  int i, on = 0;
+  if (!model) return 0;
+  oq_lock();
+  for (i = 0; i < 16; i++)
+    if (g_oq[i].m == model) {
+      on = g_oq[i].on;
+      break;
+    }
+  oq_unlock();
+  return on;
+}
+
+/* 丢掉该模型的 ObtainFile 排队。 */
+void iec_obtain_q_drop(IecModel *model) {
+  int i;
+  if (!model) return;
+  oq_lock();
+  for (i = 0; i < 16; i++)
+    if (g_oq[i].m == model) memset(&g_oq[i], 0, sizeof(g_oq[i]));
+  oq_unlock();
+}
+
+/* 关联断开时丢掉该连接尚未开始的 ObtainFile。 */
+void iec_obtain_q_drop_client(IecModel *model, uint32_t client_id) {
+  IecObtainQ *q;
+  int i, w = 0;
+  oq_lock();
+  q = obtain_q_slot(model, 0);
+  if (!q) {
+    oq_unlock();
+    return;
+  }
+  for (i = 0; i < q->n; i++) {
+    if (q->owner[i] == client_id) continue;
+    if (w != i) {
+      q->owner[w] = q->owner[i];
+      q->invoke[w] = q->invoke[i];
+      memcpy(q->src[w], q->src[i], IEC_MMS_ITEM_MAX);
+      memcpy(q->dst[w], q->dst[i], IEC_MMS_ITEM_MAX);
+    }
+    w++;
+  }
+  q->n = w;
+  oq_unlock();
+}
+
+/* 取出队头 ObtainFile。空队列返回 -1。 */
+int iec_obtain_q_take(IecModel *model, uint32_t *owner, uint32_t *invoke, char *src, char *dst) {
+  IecObtainQ *q;
+  int i;
+  if (!owner || !invoke || !src || !dst) return -1;
+  oq_lock();
+  q = obtain_q_slot(model, 0);
+  if (!q || q->n < 1) {
+    oq_unlock();
+    return -1;
+  }
+  *owner = q->owner[0];
+  *invoke = q->invoke[0];
+  memcpy(src, q->src[0], IEC_MMS_ITEM_MAX);
+  memcpy(dst, q->dst[0], IEC_MMS_ITEM_MAX);
+  for (i = 1; i < q->n; i++) {
+    q->owner[i - 1] = q->owner[i];
+    q->invoke[i - 1] = q->invoke[i];
+    memcpy(q->src[i - 1], q->src[i], IEC_MMS_ITEM_MAX);
+    memcpy(q->dst[i - 1], q->dst[i], IEC_MMS_ITEM_MAX);
+  }
+  q->n--;
+  oq_unlock();
+  return 0;
+}
+
+/* 忙时把 ObtainFile 排进队列。未打开排队或队满返回失败。 */
+int iec_obtain_q_push(IecModel *model, uint32_t owner, uint32_t invoke, const char *src, const char *dst) {
+  IecObtainQ *q;
+  int rc = -1;
+  if (!src || !dst) return -1;
+  oq_lock();
+  q = obtain_q_slot(model, 0);
+  if (q && q->on && q->n < IEC_OBTAIN_Q && iec_copy_str_fit(q->src[q->n], IEC_MMS_ITEM_MAX, src) == 0 &&
+      iec_copy_str_fit(q->dst[q->n], IEC_MMS_ITEM_MAX, dst) == 0) {
+    q->owner[q->n] = owner;
+    q->invoke[q->n] = invoke;
+    q->n++;
+    rc = 0;
+  }
+  oq_unlock();
+  return rc;
+}
+
 /* ObtainFile 拉取结束或失败后回到空闲。 */
 static void obtain_idle(IecModel *model) {
   if (!model) return;
@@ -633,7 +775,7 @@ static int handle_file_read(IecModel *model, uint32_t invoke, const uint8_t *bod
     if (slot < 0 || model->frsm[slot].idx < 0 || model->frsm[slot].idx >= model->nfile)
       return confirmed_file(resp, invoke, IEC_MMS_FILE_POSITION);
     f = &model->files[model->frsm[slot].idx];
-    take = iec_file_next_chunk(f->len, model->frsm[slot].off, &more);
+    take = iec_file_next_chunk_n(f->len, model->frsm[slot].off, iec_file_chunk_of(model), &more);
     iec_mms_file_read_resp(resp, invoke, f->data + model->frsm[slot].off, take, more);
     model->frsm[slot].off += take;
   }

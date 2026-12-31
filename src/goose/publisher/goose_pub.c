@@ -2,6 +2,7 @@
 /* 改 GoCB 使能并按需要发第一帧。 */
 static int goose_set_ena(IecModel *model, IecGse *g, int ena) {
   if (ena && (!g || !g->ds)) return IEC_ERR_STATE; /* 没有 DatSet 不能 GoEna */
+  if (ena && iec_l2_need_ok(model, 0) != IEC_OK) return IEC_ERR_STATE; /* SCL 要求签名/加密时须先设密钥 */
   g->go_ena = ena ? 1 : 0;
   if (!g->go_ena) g->armed = 0;
   else {
@@ -184,14 +185,38 @@ static void goose_uint(const IecModel *model, const IecGse *g, IecBuf *apdu, uin
   else iec_buf_uint(apdu, tag, v);
 }
 
-/* 编码 GOOSE APDU 并套上以太网头。帧按 APDU 长度堆分配，调用方释放。
+/* 本线程复用的 GOOSE 发送缓冲。钩子返回后即可覆盖，调用方不要跨回调保存指针。 */
+static _Thread_local uint8_t *g_goose_tx;
+static _Thread_local size_t g_goose_tx_cap;
+
+/* 把本线程发送缓冲扩到至少 need 字节。失败返回空。 */
+static uint8_t *goose_tx_fit(size_t need) {
+  uint8_t *p;
+  if (need <= g_goose_tx_cap && g_goose_tx) return g_goose_tx;
+  p = (uint8_t *)realloc(g_goose_tx, need);
+  if (!p) return NULL;
+  g_goose_tx = p;
+  g_goose_tx_cap = need;
+  return p;
+}
+
+/* 本线程复用的 GOOSE APDU 缓冲。只清长度，容量留给下一帧。 */
+static _Thread_local IecBuf g_goose_apdu;
+
+/* 丢掉本帧 APDU 内容，保留已扩好的容量。 */
+static void goose_apdu_reset(void) {
+  g_goose_apdu.len = 0;
+  g_goose_apdu.err = 0;
+}
+
+/* 编码 GOOSE APDU 并套上以太网头。帧写入本线程复用缓冲，下次同线程编码会覆盖。
    model 模型句柄；g GOOSE 控制块；out_frame 写出整帧；out_len 实际长度，可空。 */
 static int encode_goose(const IecModel *model, const IecGse *g, uint8_t **out_frame, size_t *out_len) {
-  IecBuf apdu;
+  IecBuf *apdu = &g_goose_apdu;
   size_t at, data_at;
   int i;
-  memset(&apdu, 0, sizeof(apdu));
-  at = iec_buf_open(&apdu, IEC_GOOSE_PDU);
+  goose_apdu_reset();
+  at = iec_buf_open(apdu, IEC_GOOSE_PDU);
   {
     char gocb[IEC_OBJREF_MAX];
     int nref;
@@ -200,68 +225,73 @@ static int encode_goose(const IecModel *model, const IecGse *g, uint8_t **out_fr
     else
       nref = snprintf(gocb, sizeof(gocb), "%s", g->name ? g->name : "");
     if (nref < 0 || (size_t)nref >= sizeof(gocb)) {
-      iec_buf_free(&apdu);
+      goose_apdu_reset();
       return IEC_ERR_ARG;
     }
-    iec_buf_vis(&apdu, IEC_GOOSE_GOCBREF, gocb); /* 8-1 控制块引用：逻辑设备/逻辑节点$GO$控制块名 */
+    iec_buf_vis(apdu, IEC_GOOSE_GOCBREF, gocb); /* 8-1 控制块引用：逻辑设备/逻辑节点$GO$控制块名 */
   }
-  goose_uint(model, g, &apdu, IEC_GOOSE_TAL, g->tal_ms);
+  goose_uint(model, g, apdu, IEC_GOOSE_TAL, g->tal_ms);
   {
     char dsref[IEC_OBJREF_MAX];
     dsref[0] = 0;
     if (g->ds && iec_ds_mms_ref(g->ds, dsref, sizeof(dsref)) != 0) {
-      iec_buf_free(&apdu);
+      goose_apdu_reset();
       return IEC_ERR_ARG; /* GOOSE DatSet 写成 domain/LN$名 */
     }
-    iec_buf_vis(&apdu, IEC_GOOSE_DATSET, dsref);
+    iec_buf_vis(apdu, IEC_GOOSE_DATSET, dsref);
   }
-  iec_buf_vis(&apdu, IEC_GOOSE_GOID, g->go_id);
+  iec_buf_vis(apdu, IEC_GOOSE_GOID, g->go_id);
   {
     uint8_t utc[8];
     iec_time_now(utc);
-    iec_buf_utc(&apdu, IEC_GOOSE_T, utc);
+    iec_buf_utc(apdu, IEC_GOOSE_T, utc);
   }
-  goose_uint(model, g, &apdu, IEC_GOOSE_STNUM, g->st_num);
-  goose_uint(model, g, &apdu, IEC_GOOSE_SQNUM, g->sq_num);
-  iec_buf_bool(&apdu, IEC_GOOSE_SIMULATION, iec_model_sim_active(model));
-  goose_uint(model, g, &apdu, IEC_GOOSE_CONFREV, g->conf_rev);
-  iec_buf_bool(&apdu, IEC_GOOSE_NDSCOM, g->nds_com);
-  goose_uint(model, g, &apdu, IEC_GOOSE_NUMDAT, (uint32_t)(g->ds ? g->ds->nmem : 0));
-  data_at = iec_buf_open(&apdu, IEC_GOOSE_ALLDATA);
+  goose_uint(model, g, apdu, IEC_GOOSE_STNUM, g->st_num);
+  goose_uint(model, g, apdu, IEC_GOOSE_SQNUM, g->sq_num);
+  if (iec_model_edition_has(model, IEC_FEAT_SIM))
+    iec_buf_bool(apdu, IEC_GOOSE_SIMULATION, iec_model_sim_active(model)); /* Ed1 线上没有 simulation */
+  goose_uint(model, g, apdu, IEC_GOOSE_CONFREV, g->conf_rev);
+  if (iec_model_edition_has(model, IEC_FEAT_GOCB_NDSCOM))
+    iec_buf_bool(apdu, IEC_GOOSE_NDSCOM, g->nds_com); /* Ed1 线上没有 ndsCom */
+  goose_uint(model, g, apdu, IEC_GOOSE_NUMDAT, (uint32_t)(g->ds ? g->ds->nmem : 0));
+  data_at = iec_buf_open(apdu, IEC_GOOSE_ALLDATA);
   if (g->ds) {
     for (i = 0; i < g->ds->nmem; i++) {
       IecNode *n = g->ds->mem[i];
       const char *fc = iec_ds_fc_at(g->ds, i);
-      if (!n || iec_encode_data(&apdu, n, fc, n->kind == IEC_KIND_STRUCT || !n->fc[0]) != IEC_OK) {
-        iec_buf_free(&apdu);
+      if (!n || iec_encode_data(apdu, n, fc, n->kind == IEC_KIND_STRUCT || !n->fc[0]) != IEC_OK) {
+        goose_apdu_reset();
         return IEC_ERR;
       }
     }
   }
-  iec_buf_close(&apdu, data_at);
-  iec_buf_close(&apdu, at);
+  iec_buf_close(apdu, data_at);
+  iec_buf_close(apdu, at);
   {
     size_t n = 0, cap;
     uint8_t *frame = NULL;
     if (out_frame) *out_frame = NULL;
-    if (apdu.data) {
-      cap = apdu.len + 64;
-      frame = (uint8_t *)malloc(cap);
+    if (apdu->data) {
+      cap = apdu->len + 64;
+      frame = goose_tx_fit(cap);
       if (frame)
         n = iec_eth_apdu_qinq(frame, cap, g->mac, g->src, g->vlan != 0 || g->vlan_outer != 0, g->prio, g->vlan,
-                              g->vlan_outer, IEC_ETH_GOOSE, g->appid, apdu.data, apdu.len, iec_model_sim_active(model));
+                              g->vlan_outer, IEC_ETH_GOOSE, g->appid, apdu->data, apdu->len, iec_model_sim_active(model));
     }
-    iec_buf_free(&apdu);
-    if (!n) {
-      free(frame);
-      return IEC_ERR_ARG;
-    }
+    goose_apdu_reset();
+    if (!n) return IEC_ERR_ARG;
     if (iec_sec_l2_sign((IecModel *)model, 0, &frame, &n, &cap) != IEC_OK) {
-      free(frame);
+      if (frame) { /* 签名失败时 realloc 可能已换缓冲，必须收回 */
+        g_goose_tx = frame;
+        g_goose_tx_cap = cap;
+      }
       return IEC_ERR;
     }
+    if (frame != g_goose_tx) { /* 62351-6 签名可能 realloc，收回本线程缓冲 */
+      g_goose_tx = frame;
+      g_goose_tx_cap = cap;
+    }
     if (out_frame) *out_frame = frame;
-    else free(frame);
     if (out_len) *out_len = n;
   }
   return IEC_OK;
@@ -360,7 +390,6 @@ static void send_one(IecModel *model, IecGse *g) {
   size_t n = 0;
   if (encode_goose(model, g, &frame, &n) != IEC_OK) return;
   if (model->goose_fn) model->goose_fn(model->goose_user, frame, n);
-  free(frame);
   g->sq_num++;
   /* 变位后从 T1 加倍，到 T0 就不再加。 */
   if (g->interval < g->t0_ms) {
@@ -394,6 +423,7 @@ void iec_goose_tick(IecModel *model, uint32_t now_ms) {
     IecExtRef *e = &model->ext[i];
     if (e->live && e->tal_ms && now_ms - e->last_ms > e->tal_ms) e->live = 0;
   }
+  iec_sub_tick(model, now_ms);
   iec_watch_refresh(model);
   iec_model_unlock(model);
 }

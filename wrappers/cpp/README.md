@@ -2,7 +2,7 @@
 
 [语言 / Language](../../README.md) · **中文** | [English](README.en.md)
 
-`#include "iec61850.hpp"` 后 **每一个** `iec_*` 都能调。`iec::Model` / `Server` / `Client` 只管生命周期；句柄用 `model.get()` / `server.get()` / `client.get()`。
+`#include "iec61850.hpp"` 后 **每一个** `iec_*` 都能调。`iec::Model` / `Server` / `Client` 覆盖装载、监听、关联和常用读写；未包到的接口仍用 `model.get()` / `server.get()` / `client.get()` 调 C。
 
 参数见 [接口速查](../../docs/api-index.md)，枚举和结构体见 [类型](../../docs/types.md)。返回 0 成功，负数失败。ConfirmedError 与 DataAccessError 映射到 IEC_ERR_*，见类型文档里的错误码。
 
@@ -84,6 +84,10 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_control_remain_ms` | 选择剩余毫秒 | `model.controlRemainMs(ref)` |
 | `iec_control_timed` | TimeActivatedOperate 是否还在等 operTm | `model.controlTimed(ref, &pending)` |
 | `iec_file_obtain` | 装置侧 ObtainFile | `model.fileObtain(source, dest)` |
+| `iec_model_set_file_chunk` | 设置 FileRead 一块上限；0 恢复 4096 | `model.setFileChunk(n)` |
+| `iec_model_file_chunk` | 当前 FileRead 块长 | `model.fileChunk()` |
+| `iec_model_set_obtain_queue` | ObtainFile 忙时是否排队 | `model.setObtainQueue(on)` |
+| `iec_model_obtain_queue` | ObtainFile 排队是否打开 | `model.obtainQueue()` |
 | `iec_model_identify` | 装置侧 Identify | `model.identify(vendor, vcap, mdl, mcap, rev, rcap)` |
 | `iec_model_status` | 装置侧 GetServerStatus | `model.status(&logical, &physical)` |
 | `iec_model_set_status` | 装置侧改 GetServerStatus | `model.setStatus(logical, physical)` |
@@ -273,6 +277,7 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_report_purge` | 清空这个报告实例的缓冲 | `iec_report_purge(model.get(), index)` |
 | `iec_report_inclusion` | 解开报告全部包含位 | `iec_report_inclusion(pdu, len, bits, cap, &nbits)` |
 | `iec_report_reason` | 解开报告全部成员触发原因 | `iec_report_reason(pdu, len, reason, cap, &nmem)` |
+| `iec_report_reasm` | 把分段报告拼进调用方缓冲 | `iec_report_reasm(&acc, data, cap, &n, pdu, len)` |
 | `iec_report_parse` | 解开收到的报告报文，取出报告标识、可选字段和成员数据 | `iec_report_parse(pdu, len, &info, buf, sizeof(buf), &n)`；`info.sub_sq` / `info.more_seg` 为分段 |
 
 ### GOOSE
@@ -421,6 +426,8 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_server_set_osi` | 设置服务端 COTP CC/AARE 用的 TSEL/SSEL/PSEL/AP-title | `iec_server_set_osi(server.get(), tsel, ssel, psel, ap_title, ae_qual)` |
 | `iec_tls_supported` | 本构建是否能做 MMS TLS 客户端握手 | `iec_tls_supported()` |
 | `iec_server_poll` | 处理一次套接字事件；报告编码失败丢掉该条最旧缓冲 | `server.poll(timeout_ms)`；或 `iec_server_poll(server.get(), timeout_ms)` |
+| `iec_server_set_nonblock` | 服务端套接字非阻塞收包；缺省关闭 | `server.setNonblock(on)` |
+| `iec_server_nonblock` | 服务端是否按非阻塞收包 | `server.nonblock()` |
 | `iec_server_request_stop` | 请求停止 poll 循环 | `server.requestStop()`；或 `iec_server_request_stop(server.get())` |
 | `iec_server_running` | 服务端是否仍在运行 | `server.running()`；或 `iec_server_running(server.get())` |
 
@@ -440,8 +447,12 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_client_max_pdu` | 关联协商的 MMS PDU 上限 | `iec_client_max_pdu(client.get())` |
 | `iec_client_outstanding` | 关联协商的未完成确认请求上限 | `iec_client_outstanding(client.get())` |
 | `iec_client_last_invoke` | 最近一次已发出确认请求的 invokeID；尚未发过为 0 | `iec_client_last_invoke(client.get())` |
-| `iec_client_post_read` | 发出读请求但不收响应，占用一条 outstanding | `iec_client_post_read(client.get(), domain, item)` |
-| `iec_client_wait_mms` | 收取一条 MMS PDU（配合 post_read） | `iec_client_wait_mms(client.get(), buf, sizeof(buf), &n)` |
+| `iec_client_post_read` | 发出读请求但不收响应，占用一条 outstanding | `client.postRead(domain, item)` |
+| `iec_client_post_write` | 发出写请求但不收响应，占用一条 outstanding | `client.postWrite(domain, item, val, n)` |
+| `iec_client_wait_mms` | 收取一条 MMS PDU（配合 post_read / post_write） | `client.waitMms(buf, sizeof(buf), &n)` |
+| `iec_client_set_nonblock` | 客户端套接字非阻塞收包；缺省关闭 | `client.setNonblock(on)` |
+| `iec_client_nonblock` | 客户端是否按非阻塞收包 | `client.nonblock()` |
+| `iec_client_poll` | 非阻塞时扫一次套接字 | `client.poll(timeout_ms)` |
 | `iec_client_cancel_invoke` | 取消指定 invoke 的未完成确认请求 | `iec_client_cancel_invoke(client.get(), invoke)` |
 | `iec_trk_last` | 读出最近一次服务跟踪；没有记过时 service 为 IEC_TRK_NONE | `iec_trk_last(model.get(), &trk)` |
 | `iec_client_read_report` | 读一条服务端主动送来的信息报告 | `iec_client_read_report(client.get(), buf, sizeof(buf), &n)` |
@@ -479,6 +490,8 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_client_file_attr` | 读远端文件长度和最近修改时间 | `iec_client_file_attr(client.get(), name, size, mtime)` |
 | `iec_client_file_obtain` | 把源文件拉到服务端目标名（对端来取或进程内复制） | `iec_client_file_obtain(client.get(), source, dest)` |
 | `iec_client_file_add` | 在客户端侧准备文件，供对端来拉 | `iec_client_file_add(client.get(), name, data, len)` |
+| `iec_client_set_file_chunk` | 设置客户端作为文件服务时的 FileRead 块长 | `client.setFileChunk(n)` |
+| `iec_client_file_chunk` | 读客户端作为文件服务时的 FileRead 块长 | `client.fileChunk()` |
 | `iec_client_file_get` | GetFile：连续 FileOpen/FileRead/FileClose 把内容写入 dst | `iec_client_file_get(client.get(), name, buf, sizeof(buf), &n)` |
 
 ### MMS 客户端·控制块与定值组
@@ -606,6 +619,8 @@ uint8_t buf[4096], utc[8], frame[1500]; size_t nout = 0; int v = 0, cause = 0;
 | `iec_client_write_bitstr_bytes` | 写任意长度 MMS 位串 | `iec_client_write_bitstr_bytes(client.get(), "DEMOLD0", item, bytes, bit_len)` |
 | `iec_client_read_vis` | 读 MMS 可见字符串叶子；缓冲不够失败不截断 | `iec_client_read_vis(client.get(), "DEMOLD0", item, buf, sizeof(buf))` |
 | `iec_client_write_vis` | 写 MMS 可见字符串叶子 | `iec_client_write_vis(client.get(), "DEMOLD0", item, text)` |
+| `iec_client_set_vis_cap` | 记下可见字符串上限，写前按这个上限预检 | `client.setVisCap("DEMOLD0", item, 32)` |
+| `iec_client_vis_cap` | 已记下的可见字符串上限 | `client.visCap("DEMOLD0", item)` |
 | `iec_client_read_utf8` | 读 Unicode255；VisibleString 会按 UTF-8 文本收下 | `client.readUtf8(domain, item, buf, sizeof(buf))` |
 | `iec_client_write_utf8` | 写 Unicode255，按 MMSString（0x90）编码 | `client.writeUtf8(domain, item, text)` |
 | `iec_client_write_octets` | 写八位组叶子，常用于报告条目标识 | `iec_client_write_octets(client.get(), "DEMOLD0", item, data, len)` |

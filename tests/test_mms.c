@@ -1,4 +1,11 @@
 /* test_main.c：MMS 客户端测试。 */
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+#endif
 
 /* 本库客户端连接本库服务端，读写布尔、浮点并取名字。 */
 static void test_mms(const char *path) {
@@ -14,6 +21,12 @@ static void test_mms(const char *path) {
   pthread_t th;
 #endif
   if (load(path, &m) != IEC_OK) return;
+  expect(iec_model_file_chunk(m) == 4096, "file chunk default");
+  expect(iec_model_set_file_chunk(m, 8192) == IEC_OK && iec_model_file_chunk(m) == 8192, "file chunk set");
+  expect(iec_model_set_file_chunk(m, 0) == IEC_OK && iec_model_file_chunk(m) == 4096, "file chunk reset");
+  expect(iec_model_obtain_queue(m) == 0, "obtain queue default");
+  expect(iec_model_set_obtain_queue(m, 1) == IEC_OK && iec_model_obtain_queue(m) == 1, "obtain queue on");
+  expect(iec_model_set_obtain_queue(m, 0) == IEC_OK && iec_model_obtain_queue(m) == 0, "obtain queue off");
   expect(iec_file_add(m, "wave.cfg", "abc", 3) == IEC_OK, "add file");
   expect(iec_log_write(m, "LLN0", "trip") == IEC_OK, "add log");
   expect(iec_log_write(m, "LLN0", "alarm") == IEC_OK, "add log2");
@@ -275,6 +288,16 @@ static void test_mms(const char *path) {
     expect(iec_client_data_def_text(c, "DEMOLD0", "GGIO1$SP$Cur$setVal", text, sizeof(text)) == IEC_OK &&
                strcmp(text, "vis3") == 0,
            "type currency");
+    memset(v, 'd', 33);
+    v[33] = 0;
+    expect(iec_client_write_vis(c, "DEMOLD0", "GGIO1$SP$Nam32$setVal", v) == IEC_ERR_TYPE, "vis32 cache precheck");
+    expect(iec_client_write_vis(c, "DEMOLD0", "GGIO1$SP$Cur$setVal", "EURO") == IEC_ERR_TYPE, "currency cache precheck");
+    {
+      char big[257];
+      memset(big, 'e', 256);
+      big[256] = 0;
+      expect(iec_client_write_utf8(c, "DEMOLD0", "GGIO1$SP$NamU$setVal", big) == IEC_ERR_TYPE, "utf8 256 precheck");
+    }
     {
       char ref[140];
       memset(ref, 'A', 129);
@@ -529,6 +552,21 @@ static void test_mms(const char *path) {
     expect(iec_client_file_open(c, "wave.cfg", &frsm, &sz) == IEC_OK && sz == 3, "file open");
     expect(iec_client_file_read(c, frsm, chunk, sizeof(chunk), &rn, &more) == IEC_OK && rn == 3 && more == 0,
            "file read"); /* 本库 moreFollows 是 1 字节 BOOLEAN */
+    expect(iec_model_set_file_chunk(m, 16) == IEC_OK, "file chunk 16");
+    {
+      uint8_t big[20], part[8];
+      int32_t fr2 = 0;
+      uint32_t sz2 = 0;
+      size_t n1 = 0, n2 = 0;
+      int m1 = 0, m2 = 0;
+      memset(big, 'Z', sizeof(big));
+      expect(iec_file_add(m, "big.cfg", big, sizeof(big)) == IEC_OK, "add big file");
+      expect(iec_client_file_open(c, "big.cfg", &fr2, &sz2) == IEC_OK && sz2 == 20, "open big");
+      expect(iec_client_file_read(c, fr2, part, sizeof(part), &n1, &m1) == IEC_OK && n1 == 8 && m1 == 1, "read part");
+      expect(iec_client_file_read(c, fr2, part, sizeof(part), &n2, &m2) == IEC_OK && n2 == 8, "read rest chunk");
+      expect(iec_client_file_close(c, fr2) == IEC_OK, "close big");
+    }
+    expect(iec_model_set_file_chunk(m, 0) == IEC_OK, "file chunk restore");
     expect(memcmp(chunk, "abc", 3) == 0, "file bytes");
     expect(iec_client_file_close(c, frsm) == IEC_OK, "file close");
     expect(iec_client_file_rename(c, "wave.cfg", "wave2.cfg") == IEC_OK, "file rename");
@@ -1403,12 +1441,807 @@ static void test_mms(const char *path) {
       expect(iec_client_wait_mms(c2, rb, sizeof(rb), &nb) == IEC_OK && nb > 0 && rb[0] == IEC_MMS_PDU_CONFIRMED_RESP,
              "pipe wait b");
     }
+    {
+      uint8_t wr[3] = {0x83, 0x01, 0x00};
+      uint8_t rw[512];
+      size_t nw = 0;
+      uint32_t inv;
+      expect(iec_client_post_write(c2, "DEMOLD0", "GGIO1$ST$Ind1$stVal", wr, sizeof(wr)) == IEC_OK, "pipe write");
+      inv = iec_client_last_invoke(c2);
+      expect(iec_client_wait_mms(c2, rw, sizeof(rw), &nw) == IEC_OK && nw > 0 && rw[0] == IEC_MMS_PDU_CONFIRMED_RESP,
+             "pipe wait write");
+      expect(iec_client_read_bool(c2, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &bv) == IEC_OK && bv == 0, "pipe write val");
+      (void)inv;
+    }
     expect(iec_client_abort(c2) == IEC_OK, "abort");
     expect(iec_client_read_bool(c2, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &bv) != IEC_OK, "aborted");
     iec_client_destroy(c2);
   }
+  {
+    IecClient *c3 = iec_client_create();
+    int bv3 = 0;
+    expect(c3 != NULL, "c3 create");
+    expect(c3 && iec_client_set_password(c3, "secret") == IEC_OK, "c3 password");
+    expect(iec_client_set_osi(c3, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "c3 osi");
+    expect(iec_client_connect(c3, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "c3 associate");
+    expect(iec_server_abort(s, 0) == IEC_OK, "server abort all");
+    expect(iec_client_read_bool(c3, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &bv3) != IEC_OK, "server aborted");
+    iec_client_destroy(c3);
+    expect(c && iec_client_set_password(c, "secret") == IEC_OK, "c password again");
+    expect(iec_client_set_osi(c, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "c osi again");
+    expect(iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "c reassociate after abort");
+  }
   expect(iec_client_release(c) == IEC_OK, "conclude");
   expect(iec_client_read_bool(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &v) != IEC_OK, "released");
+  iec_client_destroy(c);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
+}
+
+/* 非阻塞 poll：缺省仍阻塞；打开后本库客户端仍能关联读写。 */
+static void test_nb_poll(const char *path) {
+  IecModel *m = NULL;
+  IecServer *s;
+  IecClient *c;
+  int v = 0;
+#ifdef _WIN32
+  uintptr_t th = 0;
+#else
+  pthread_t th;
+#endif
+  if (load(path, &m) != IEC_OK) return;
+  s = iec_server_create(m);
+  expect(s && iec_server_nonblock(s) == 0, "nonblock default");
+  expect(iec_server_set_nonblock(s, 1) == IEC_OK && iec_server_nonblock(s) == 1, "nonblock on");
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "nb listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "nb thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "nb thread");
+#endif
+  c = iec_client_create();
+  expect(iec_client_set_osi(c, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "nb osi");
+  expect(c && iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "nb associate");
+  expect(iec_client_read_bool(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &v) == IEC_OK, "nb read");
+  expect(iec_client_release(c) == IEC_OK, "nb conclude");
+  iec_client_destroy(c);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
+}
+
+/* 客户端非阻塞：缺省仍阻塞；打开后 poll + wait_mms 仍能读到值。 */
+static void test_cli_nb(const char *path) {
+  IecModel *m = NULL;
+  IecServer *s;
+  IecClient *c;
+  uint8_t resp[512];
+  size_t n = 0;
+  int i, v = 0;
+#ifdef _WIN32
+  uintptr_t th = 0;
+#else
+  pthread_t th;
+#endif
+  if (load(path, &m) != IEC_OK) return;
+  s = iec_server_create(m);
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "cli nb listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "cli nb thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "cli nb thread");
+#endif
+  c = iec_client_create();
+  expect(c && iec_client_nonblock(c) == 0, "cli nonblock default");
+  expect(iec_client_set_osi(c, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "cli nb osi");
+  expect(c && iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "cli nb associate");
+  expect(iec_client_set_nonblock(c, 1) == IEC_OK && iec_client_nonblock(c) == 1, "cli nonblock on");
+  expect(iec_client_post_read(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal") == IEC_OK, "cli nb post");
+  for (i = 0; i < 50; i++) {
+    expect(iec_client_poll(c, 20) == IEC_OK, "cli nb poll");
+    n = 0;
+    if (iec_client_wait_mms(c, resp, sizeof(resp), &n) == IEC_OK) break;
+  }
+  expect(n > 0 && resp[0] == IEC_MMS_PDU_CONFIRMED_RESP, "cli nb wait");
+  expect(iec_client_set_nonblock(c, 0) == IEC_OK, "cli nonblock off");
+  expect(iec_client_read_bool(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &v) == IEC_OK, "cli nb read");
+  expect(iec_client_release(c) == IEC_OK, "cli nb conclude");
+  iec_client_destroy(c);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
+}
+
+/* ObtainFile 排队与客户端文件块长。缺省仍忙时 DENIED、块长 4096。 */
+typedef struct {
+  IecClient *c;
+  const char *src;
+  const char *dst;
+  volatile int rc;
+} ObtainJob;
+
+#ifdef _WIN32
+static unsigned __stdcall obtain_job(void *p) {
+  ObtainJob *j = (ObtainJob *)p;
+  j->rc = iec_client_file_obtain(j->c, j->src, j->dst);
+  return 0;
+}
+#else
+static void *obtain_job(void *p) {
+  ObtainJob *j = (ObtainJob *)p;
+  j->rc = iec_client_file_obtain(j->c, j->src, j->dst);
+  return NULL;
+}
+#endif
+
+static void test_obtain_queue(const char *path) {
+  IecModel *m = NULL;
+  IecServer *s;
+  IecClient *a, *b;
+  uint8_t *blob;
+  size_t blob_n = 131072;
+  ObtainJob ja, jb;
+#ifdef _WIN32
+  uintptr_t th = 0, ta = 0, tb = 0;
+#else
+  pthread_t th, ta, tb;
+#endif
+  int i;
+  if (load(path, &m) != IEC_OK) return;
+  blob = (uint8_t *)malloc(blob_n);
+  expect(blob != NULL, "oq blob");
+  if (!blob) {
+    iec_model_destroy(m);
+    return;
+  }
+  for (i = 0; i < (int)blob_n; i++) blob[i] = (uint8_t)(i & 0xff);
+  s = iec_server_create(m);
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "oq listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "oq thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "oq thread");
+#endif
+  a = iec_client_create();
+  b = iec_client_create();
+  expect(a && iec_client_file_chunk(a) == 4096, "client chunk default");
+  expect(iec_client_set_file_chunk(a, 64) == IEC_OK && iec_client_file_chunk(a) == 64, "client chunk set");
+  expect(iec_client_set_file_chunk(b, 64) == IEC_OK && iec_client_file_chunk(b) == 64, "client chunk b");
+  expect(iec_client_set_osi(a, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "oq a osi");
+  expect(iec_client_set_osi(b, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "oq b osi");
+  expect(a && iec_client_connect(a, "127.0.0.1", iec_server_port(s), 8000) == IEC_OK, "oq a assoc");
+  expect(b && iec_client_connect(b, "127.0.0.1", iec_server_port(s), 8000) == IEC_OK, "oq b assoc");
+  expect(iec_client_file_add(a, "big-a.bin", blob, blob_n) == IEC_OK, "oq a file");
+  expect(iec_client_file_add(b, "big-b.bin", blob, blob_n) == IEC_OK, "oq b file");
+  ja.c = a;
+  ja.src = "big-a.bin";
+  ja.dst = "pull-a.bin";
+  ja.rc = IEC_ERR;
+#ifdef _WIN32
+  ta = _beginthreadex(NULL, 0, obtain_job, &ja, 0, NULL);
+  expect(ta != 0, "oq a obtain");
+  Sleep(5);
+#else
+  expect(pthread_create(&ta, NULL, obtain_job, &ja) == 0, "oq a obtain");
+  usleep(5000);
+#endif
+  {
+    int denied = 0, n = 0;
+    while (ja.rc == IEC_ERR && n < 8) {
+      char dst[32];
+      snprintf(dst, sizeof(dst), "busy-%d.bin", n++);
+      if (iec_client_file_obtain(b, "big-b.bin", dst) != IEC_OK) {
+        denied = 1;
+        break;
+      }
+    }
+    expect(denied, "obtain busy denied");
+  }
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)ta, 30000);
+  CloseHandle((HANDLE)ta);
+#else
+  pthread_join(ta, NULL);
+#endif
+  expect(ja.rc == IEC_OK, "oq a done");
+  expect(iec_model_set_obtain_queue(m, 1) == IEC_OK, "oq on");
+  ja.dst = "pull-a2.bin";
+  ja.rc = IEC_ERR;
+  jb.c = b;
+  jb.src = "big-b.bin";
+  jb.dst = "pull-b2.bin";
+  jb.rc = IEC_ERR;
+#ifdef _WIN32
+  ta = _beginthreadex(NULL, 0, obtain_job, &ja, 0, NULL);
+  expect(ta != 0, "oq a2 obtain");
+  Sleep(40);
+  tb = _beginthreadex(NULL, 0, obtain_job, &jb, 0, NULL);
+  expect(tb != 0, "oq b2 obtain");
+  WaitForSingleObject((HANDLE)ta, 60000);
+  WaitForSingleObject((HANDLE)tb, 60000);
+  CloseHandle((HANDLE)ta);
+  CloseHandle((HANDLE)tb);
+#else
+  expect(pthread_create(&ta, NULL, obtain_job, &ja) == 0, "oq a2 obtain");
+  usleep(40000);
+  expect(pthread_create(&tb, NULL, obtain_job, &jb) == 0, "oq b2 obtain");
+  pthread_join(ta, NULL);
+  pthread_join(tb, NULL);
+#endif
+  expect(ja.rc == IEC_OK && jb.rc == IEC_OK, "obtain queued");
+  {
+    const uint8_t *got = NULL;
+    size_t gn = 0;
+    expect(iec_file_get(m, "pull-b2.bin", &got, &gn) == IEC_OK && gn == blob_n, "queued file");
+  }
+  expect(iec_client_set_file_chunk(a, 0) == IEC_OK && iec_client_file_chunk(a) == 4096, "client chunk reset");
+  iec_client_destroy(a);
+  iec_client_destroy(b);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
+  free(blob);
+}
+
+/* 连上监听口。失败返回无效套接字。 */
+#ifdef _WIN32
+static SOCKET tcp_open(uint16_t port) {
+  SOCKET fd;
+  struct sockaddr_in a;
+  DWORD tv = 1000;
+  fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (fd == INVALID_SOCKET) return INVALID_SOCKET;
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof(tv));
+  memset(&a, 0, sizeof(a));
+  a.sin_family = AF_INET;
+  a.sin_port = htons(port);
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (connect(fd, (struct sockaddr *)&a, sizeof(a)) != 0) {
+    closesocket(fd);
+    return INVALID_SOCKET;
+  }
+  return fd;
+}
+#else
+static int tcp_open(uint16_t port) {
+  int fd;
+  struct sockaddr_in a;
+  struct timeval tv;
+  fd = socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) return -1;
+  tv.tv_sec = 1;
+  tv.tv_usec = 0;
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+  memset(&a, 0, sizeof(a));
+  a.sin_family = AF_INET;
+  a.sin_port = htons(port);
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (connect(fd, (struct sockaddr *)&a, sizeof(a)) != 0) {
+    close(fd);
+    return -1;
+  }
+  return fd;
+}
+#endif
+
+/* 发一帧 TPKT。 */
+static int tcp_send_tpkt( 
+#ifdef _WIN32
+    SOCKET fd,
+#else
+    int fd,
+#endif
+    const uint8_t *p, size_t n) {
+#ifdef _WIN32
+  return send(fd, (const char *)p, (int)n, 0) == (int)n ? 0 : -1;
+#else
+  return send(fd, p, n, 0) == (ssize_t)n ? 0 : -1;
+#endif
+}
+
+/* 收一帧 TPKT。 */
+static int tcp_recv_tpkt(
+#ifdef _WIN32
+    SOCKET fd,
+#else
+    int fd,
+#endif
+    uint8_t *buf, size_t cap, size_t *n) {
+  int got;
+  size_t need;
+#ifdef _WIN32
+  got = recv(fd, (char *)buf, 4, 0);
+#else
+  got = (int)recv(fd, buf, 4, 0);
+#endif
+  if (got != 4 || buf[0] != 3 || buf[1] != 0) return -1;
+  need = ((size_t)buf[2] << 8) | buf[3];
+  if (need < 7 || need > cap) return -1;
+#ifdef _WIN32
+  got = recv(fd, (char *)buf + 4, (int)(need - 4), 0);
+#else
+  got = (int)recv(fd, buf + 4, need - 4, 0);
+#endif
+  if (got != (int)(need - 4)) return -1;
+  *n = need;
+  return 0;
+}
+
+/* COTP 之后送畸形关联或确认请求，服务端应丢掉该连接。 */
+static int tcp_neg_cotp(uint16_t port) {
+  uint8_t cr[] = {0x03, 0x00, 0x00, 0x13, 0x0e, 0xe0, 0x00, 0x00, 0x00, 0x01, 0x00,
+                  0xc1, 0x02, 0x00, 0x01, 0xc2, 0x02, 0x00, 0x01};
+  uint8_t bad[] = {0x03, 0x00, 0x00, 0x0b, 0x02, 0xf0, 0x80, 0x0d, 0x03, 0x01, 0x00};
+  uint8_t rsp[256];
+  size_t n = 0;
+#ifdef _WIN32
+  SOCKET fd = tcp_open(port);
+  if (fd == INVALID_SOCKET) return -1;
+#else
+  int fd = tcp_open(port);
+  if (fd < 0) return -1;
+#endif
+  if (tcp_send_tpkt(fd, cr, sizeof(cr)) != 0 || tcp_recv_tpkt(fd, rsp, sizeof(rsp), &n) != 0) {
+#ifdef _WIN32
+    closesocket(fd);
+#else
+    close(fd);
+#endif
+    return -1;
+  }
+  tcp_send_tpkt(fd, bad, sizeof(bad));
+#ifdef _WIN32
+  closesocket(fd);
+#else
+  close(fd);
+#endif
+  return 0;
+}
+
+/* 关联前送畸形确认请求。 */
+static int tcp_neg_confirmed(uint16_t port) {
+  uint8_t cr[] = {0x03, 0x00, 0x00, 0x13, 0x0e, 0xe0, 0x00, 0x00, 0x00, 0x01, 0x00,
+                  0xc1, 0x02, 0x00, 0x01, 0xc2, 0x02, 0x00, 0x01};
+  uint8_t bad[] = {0x03, 0x00, 0x00, 0x0c, 0x02, 0xf0, 0x80, 0xa0, 0x03, 0x02, 0x01, 0x01};
+  uint8_t rsp[256];
+  size_t n = 0;
+#ifdef _WIN32
+  SOCKET fd = tcp_open(port);
+  if (fd == INVALID_SOCKET) return -1;
+#else
+  int fd = tcp_open(port);
+  if (fd < 0) return -1;
+#endif
+  if (tcp_send_tpkt(fd, cr, sizeof(cr)) != 0 || tcp_recv_tpkt(fd, rsp, sizeof(rsp), &n) != 0) {
+#ifdef _WIN32
+    closesocket(fd);
+#else
+    close(fd);
+#endif
+    return -1;
+  }
+  tcp_send_tpkt(fd, bad, sizeof(bad));
+#ifdef _WIN32
+  closesocket(fd);
+#else
+  close(fd);
+#endif
+  return 0;
+}
+
+/* 向监听端口塞畸形 TPKT，服务端应丢掉该连接，随后正常关联仍可用。 */
+static int tcp_inject(uint16_t port, const uint8_t *p, size_t n) {
+#ifdef _WIN32
+  SOCKET fd;
+  struct sockaddr_in a;
+  fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (fd == INVALID_SOCKET) return -1;
+  memset(&a, 0, sizeof(a));
+  a.sin_family = AF_INET;
+  a.sin_port = htons(port);
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (connect(fd, (struct sockaddr *)&a, sizeof(a)) != 0) {
+    closesocket(fd);
+    return -1;
+  }
+  if (p && n) send(fd, (const char *)p, (int)n, 0);
+  closesocket(fd);
+  return 0;
+#else
+  int fd;
+  struct sockaddr_in a;
+  fd = socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) return -1;
+  memset(&a, 0, sizeof(a));
+  a.sin_family = AF_INET;
+  a.sin_port = htons(port);
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (connect(fd, (struct sockaddr *)&a, sizeof(a)) != 0) {
+    close(fd);
+    return -1;
+  }
+  if (p && n) send(fd, p, n, 0);
+  close(fd);
+  return 0;
+#endif
+}
+
+static void test_mms_neg(const char *path) {
+  IecModel *m = NULL;
+  IecServer *s;
+  IecClient *c;
+  int v = 0;
+  uint8_t junk[] = {0x03, 0x00, 0x00, 0x07, 0x02, 0xf0, 0x80};
+  uint8_t trunc[] = {0x03, 0x00, 0x00};
+  uint8_t badver[] = {0x02, 0x00, 0x00, 0x07, 0x02, 0xf0, 0x80};
+#ifdef _WIN32
+  uintptr_t th = 0;
+#else
+  pthread_t th;
+#endif
+  if (load(path, &m) != IEC_OK) return;
+  s = iec_server_create(m);
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "neg listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "neg thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "neg thread");
+#endif
+  expect(tcp_inject(iec_server_port(s), junk, sizeof(junk)) == 0, "neg junk tpkt");
+  expect(tcp_inject(iec_server_port(s), trunc, sizeof(trunc)) == 0, "neg trunc tpkt");
+  expect(tcp_inject(iec_server_port(s), badver, sizeof(badver)) == 0, "neg tpkt version");
+  expect(tcp_neg_cotp(iec_server_port(s)) == 0, "neg cotp associate");
+  expect(tcp_neg_confirmed(iec_server_port(s)) == 0, "neg confirmed");
+  c = iec_client_create();
+  expect(iec_client_set_osi(c, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "neg osi");
+  expect(c && iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "neg associate after junk");
+  expect(iec_client_read_bool(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &v) == IEC_OK, "neg read after junk");
+  expect(iec_client_release(c) == IEC_OK, "neg conclude");
+  iec_client_destroy(c);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
+}
+
+/* 关联前打开非阻塞，握手仍应成功；缺省关联保持阻塞。 */
+static void test_cli_hs(const char *path) {
+  IecModel *m = NULL;
+  IecServer *s;
+  IecClient *c;
+  uint8_t resp[512];
+  size_t n = 0;
+  int i, v = 0;
+#ifdef _WIN32
+  uintptr_t th = 0;
+#else
+  pthread_t th;
+#endif
+  if (load(path, &m) != IEC_OK) return;
+  s = iec_server_create(m);
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "hs listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "hs thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "hs thread");
+#endif
+  c = iec_client_create();
+  expect(c && iec_client_nonblock(c) == 0, "hs nonblock default");
+  expect(iec_client_set_osi(c, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "hs osi");
+  expect(iec_client_set_nonblock(c, 1) == IEC_OK, "hs nonblock before connect");
+  expect(c && iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "hs associate");
+  expect(iec_client_post_read(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal") == IEC_OK, "hs post");
+  for (i = 0; i < 50; i++) {
+    expect(iec_client_poll(c, 20) == IEC_OK, "hs poll");
+    n = 0;
+    if (iec_client_wait_mms(c, resp, sizeof(resp), &n) == IEC_OK) break;
+  }
+  expect(n > 0 && resp[0] == IEC_MMS_PDU_CONFIRMED_RESP, "hs wait");
+  expect(iec_client_set_nonblock(c, 0) == IEC_OK, "hs nonblock off");
+  expect(iec_client_read_bool(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &v) == IEC_OK, "hs read");
+  expect(iec_client_release(c) == IEC_OK, "hs conclude");
+  iec_client_destroy(c);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
+}
+
+typedef struct {
+  IecClient *c;
+  volatile int ok;
+} CliLockJob;
+
+#ifdef _WIN32
+static unsigned __stdcall cli_lock_job(void *p) {
+  CliLockJob *j = (CliLockJob *)p;
+  int i, v = 0;
+  j->ok = 1;
+  for (i = 0; i < 20; i++) {
+    if (iec_client_read_bool(j->c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &v) != IEC_OK) j->ok = 0;
+  }
+  return 0;
+}
+#else
+static void *cli_lock_job(void *p) {
+  CliLockJob *j = (CliLockJob *)p;
+  int i, v = 0;
+  j->ok = 1;
+  for (i = 0; i < 20; i++) {
+    if (iec_client_read_bool(j->c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &v) != IEC_OK) j->ok = 0;
+  }
+  return NULL;
+}
+#endif
+
+/* 同一客户端句柄上两条线程串行读写。 */
+static void test_cli_lock(const char *path) {
+  IecModel *m = NULL;
+  IecServer *s;
+  IecClient *c;
+  CliLockJob job;
+  int i, v = 0;
+#ifdef _WIN32
+  uintptr_t th = 0, jt = 0;
+#else
+  pthread_t th, jt;
+#endif
+  if (load(path, &m) != IEC_OK) return;
+  s = iec_server_create(m);
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "lock listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "lock thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "lock thread");
+#endif
+  c = iec_client_create();
+  expect(iec_client_set_osi(c, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "lock osi");
+  expect(c && iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "lock associate");
+  job.c = c;
+  job.ok = 0;
+#ifdef _WIN32
+  jt = _beginthreadex(NULL, 0, cli_lock_job, &job, 0, NULL);
+  expect(jt != 0, "lock worker");
+#else
+  expect(pthread_create(&jt, NULL, cli_lock_job, &job) == 0, "lock worker");
+#endif
+  for (i = 0; i < 20; i++)
+    expect(iec_client_read_bool(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &v) == IEC_OK, "lock main read");
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)jt, 4000);
+  CloseHandle((HANDLE)jt);
+#else
+  pthread_join(jt, NULL);
+#endif
+  expect(job.ok == 1, "lock worker reads");
+  expect(iec_client_release(c) == IEC_OK, "lock conclude");
+  iec_client_destroy(c);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
+}
+
+/* 未 data_def 时可先记下 vis 上限；缺省写前仍按 255。 */
+static void test_vis_cap(const char *path) {
+  IecModel *m = NULL;
+  IecServer *s;
+  IecClient *c;
+  char v[40];
+#ifdef _WIN32
+  uintptr_t th = 0;
+#else
+  pthread_t th;
+#endif
+  if (load(path, &m) != IEC_OK) return;
+  s = iec_server_create(m);
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "viscap listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "viscap thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "viscap thread");
+#endif
+  c = iec_client_create();
+  expect(iec_client_set_osi(c, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "viscap osi");
+  expect(c && iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "viscap associate");
+  expect(iec_client_vis_cap(c, "DEMOLD0", "GGIO1$SP$Nam32$setVal") == 0, "viscap default");
+  expect(iec_client_set_vis_cap(c, "DEMOLD0", "GGIO1$SP$Nam32$setVal", 32) == IEC_OK, "viscap set");
+  expect(iec_client_vis_cap(c, "DEMOLD0", "GGIO1$SP$Nam32$setVal") == 32, "viscap got");
+  memset(v, 'c', 33);
+  v[33] = 0;
+  expect(iec_client_write_vis(c, "DEMOLD0", "GGIO1$SP$Nam32$setVal", v) == IEC_ERR_TYPE, "viscap precheck");
+  expect(iec_client_set_vis_cap(c, "DEMOLD0", "GGIO1$SP$Nam32$setVal", 0) == IEC_OK, "viscap clear");
+  expect(iec_client_vis_cap(c, "DEMOLD0", "GGIO1$SP$Nam32$setVal") == 0, "viscap cleared");
+  expect(iec_client_release(c) == IEC_OK, "viscap conclude");
+  iec_client_destroy(c);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
+}
+
+typedef struct {
+  IecServer *s;
+  volatile int ok;
+} SrvLockJob;
+
+#ifdef _WIN32
+static unsigned __stdcall srv_lock_job(void *p) {
+  SrvLockJob *j = (SrvLockJob *)p;
+  int i;
+  j->ok = 1;
+  for (i = 0; i < 40; i++) {
+    if (iec_server_conn_count(j->s) < 0) j->ok = 0;
+    iec_server_port(j->s);
+  }
+  return 0;
+}
+#else
+static void *srv_lock_job(void *p) {
+  SrvLockJob *j = (SrvLockJob *)p;
+  int i;
+  j->ok = 1;
+  for (i = 0; i < 40; i++) {
+    if (iec_server_conn_count(j->s) < 0) j->ok = 0;
+    iec_server_port(j->s);
+  }
+  return NULL;
+}
+#endif
+
+/* 服务端 poll 同时，另一条线程读连接数。 */
+static void test_srv_lock(const char *path) {
+  IecModel *m = NULL;
+  IecServer *s;
+  IecClient *c;
+  SrvLockJob job;
+  int v = 0;
+#ifdef _WIN32
+  uintptr_t th = 0, jt = 0;
+#else
+  pthread_t th, jt;
+#endif
+  if (load(path, &m) != IEC_OK) return;
+  s = iec_server_create(m);
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "srvlock listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "srvlock thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "srvlock thread");
+#endif
+  c = iec_client_create();
+  expect(iec_client_set_osi(c, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "srvlock osi");
+  expect(c && iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "srvlock associate");
+  job.s = s;
+  job.ok = 0;
+#ifdef _WIN32
+  jt = _beginthreadex(NULL, 0, srv_lock_job, &job, 0, NULL);
+  expect(jt != 0, "srvlock worker");
+#else
+  expect(pthread_create(&jt, NULL, srv_lock_job, &job) == 0, "srvlock worker");
+#endif
+  expect(iec_client_read_bool(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &v) == IEC_OK, "srvlock read");
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)jt, 4000);
+  CloseHandle((HANDLE)jt);
+#else
+  pthread_join(jt, NULL);
+#endif
+  expect(job.ok == 1, "srvlock worker count");
+  expect(iec_client_cancel_invoke(c, 99) == IEC_ERR_STATE, "cancel unknown");
+  expect(iec_client_read_bool(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &v) == IEC_OK, "after cancel unknown");
+  expect(iec_client_release(c) == IEC_OK, "srvlock conclude");
+  iec_client_destroy(c);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
+}
+
+/* ClientLN 对不上本机地址时，MMS 使能报告应失败。 */
+static void test_clientln_ip(void) {
+  static const char xml[] =
+      "<?xml version=\"1.0\"?>"
+      "<SCL xmlns=\"http://www.iec.ch/61850/2003/SCL\" version=\"2007\" revision=\"B\" release=\"4\">"
+      "<Header id=\"S\"/>"
+      "<IED name=\"DEMO\"><AccessPoint name=\"S1\"><Server><Authentication none=\"true\"/>"
+      "<LDevice inst=\"LD0\"><LN0 lnClass=\"LLN0\" inst=\"\" lnType=\"LLN0_T\">"
+      "<DataSet name=\"ds\"><FCDA ldInst=\"LD0\" lnClass=\"LLN0\" doName=\"Mod\" daName=\"stVal\" fc=\"ST\"/></DataSet>"
+      "<ReportControl name=\"brcb\" datSet=\"ds\" buffered=\"true\" confRev=\"1\">"
+      "<TrgOps dchg=\"true\"/><OptFields seqNum=\"true\"/>"
+      "<RptEnabled max=\"1\"><ClientLN iedName=\"CLI\" ldInst=\"LD0\" lnClass=\"IHMI\" lnInst=\"1\"/></RptEnabled>"
+      "</ReportControl></LN0></LDevice></Server></AccessPoint></IED>"
+      "<IED name=\"CLI\"><AccessPoint name=\"S1\"><Server><Authentication none=\"true\"/>"
+      "<LDevice inst=\"LD0\"><LN0 lnClass=\"LLN0\" inst=\"\" lnType=\"LLN0_T\"/></LDevice></Server></AccessPoint></IED>"
+      "<Communication><SubNetwork name=\"S\">"
+      "<ConnectedAP iedName=\"DEMO\" apName=\"S1\"><Address><P type=\"IP\">127.0.0.1</P></Address></ConnectedAP>"
+      "<ConnectedAP iedName=\"CLI\" apName=\"S1\"><Address><P type=\"IP\">10.0.0.2</P></Address></ConnectedAP>"
+      "</SubNetwork></Communication>"
+      "<DataTypeTemplates><LNodeType id=\"LLN0_T\" lnClass=\"LLN0\">"
+      "<DO name=\"Mod\" type=\"SPS_T\"/></LNodeType>"
+      "<DOType id=\"SPS_T\" cdc=\"SPS\"><DA name=\"stVal\" fc=\"ST\" bType=\"BOOLEAN\"/>"
+      "<DA name=\"q\" fc=\"ST\" bType=\"Quality\"/><DA name=\"t\" fc=\"ST\" bType=\"Timestamp\"/></DOType>"
+      "</DataTypeTemplates></SCL>";
+  IecModel *m = iec_model_create();
+  IecServer *s;
+  IecClient *c;
+#ifdef _WIN32
+  uintptr_t th = 0;
+#else
+  pthread_t th;
+#endif
+  expect(m && iec_model_load_memory(m, xml, strlen(xml)) == IEC_OK, "clientln load");
+  if (!m) return;
+  s = iec_server_create(m);
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "clientln listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "clientln thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "clientln thread");
+#endif
+  c = iec_client_create();
+  expect(c && iec_client_set_osi(c, "0001", "0001", "00000001", "1,3,9999,23", 12) == IEC_OK, "clientln osi");
+  expect(c && iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "clientln associate");
+  expect(iec_client_write_bool(c, "DEMOLD0", "LLN0$BR$brcb$RptEna", 1) != IEC_OK, "clientln deny");
   iec_client_destroy(c);
   iec_server_request_stop(s);
 #ifdef _WIN32

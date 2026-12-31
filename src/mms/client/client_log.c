@@ -169,13 +169,15 @@ static int journal_page_stall(int more, int have, const uint8_t *after, size_t a
 /* readJournal。journal 是日志名；buf 每行一条注解。会跟 moreFollows 翻页。
    client 客户端句柄；journal 日志名；buf 多行名字缓冲；cap 缓冲容量。 */
 int iec_client_log_read(IecClient *client, const char *journal, char *buf, size_t cap) {
+  cli_lock((IecClient *)client);
+
   uint8_t after[8], prev[8];
   size_t after_n = 0, prev_n = 0;
   int have = 0, pages = 0, more = 0;
   size_t used = 0;
-  if (!client || !client->open || !journal) return IEC_ERR_ARG;
+  if (!client || !client->open || !journal) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   if (!journal[0] || !iec_vis_charset_ok((const uint8_t *)journal, strlen(journal)))
-    return IEC_ERR_ARG; /* 日志名不能空，且只能 ISO 646 可打印 */
+  { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   if (buf && cap) buf[0] = 0;
   do {
     IecBuf req;
@@ -189,35 +191,37 @@ int iec_client_log_read(IecClient *client, const char *journal, char *buf, size_
       iec_mms_journal_read_request(&req, client->invoke++, journal);
     rc = roundtrip(client, req.data, req.len, resp, sizeof(resp), &n);
     iec_buf_free(&req);
-    if (rc != IEC_OK) return rc;
+    if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
     {
       int er = mms_resp_err(resp, n);
-      if (er != IEC_OK) return er;
+      if (er != IEC_OK) { cli_unlock((IecClient *)client); return er; }
     }
-    if (!ber_complete(resp, n)) return IEC_ERR_PARSE;
-    if (confirmed_has_svc(resp, n, IEC_MMS_READ_JOURNAL) != 0) return IEC_ERR_PARSE;
-    if (journal_svc_ok(resp, n) != 0) return IEC_ERR_PARSE; /* 日志条目必须是 JournalEntry SEQUENCE */
-    if (walk_ann(resp, n, buf, cap, &used) != 0) return IEC_ERR_ARG;
+    if (!ber_complete(resp, n)) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+    if (confirmed_has_svc(resp, n, IEC_MMS_READ_JOURNAL) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+    if (journal_svc_ok(resp, n) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 日志条目必须是 JournalEntry SEQUENCE */
+    if (walk_ann(resp, n, buf, cap, &used) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     more = journal_more(resp, n);
-    if (more < 0) return IEC_ERR_PARSE; /* 日志 moreFollows 必须 1 字节 */
+    if (more < 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 日志 moreFollows 必须 1 字节 */
     have = last_journal_id(resp, n, after, &after_n) == 0;
-    if (journal_page_stall(more, have, after, after_n, prev, &prev_n)) return IEC_ERR_STATE;
+    if (journal_page_stall(more, have, after, after_n, prev, &prev_n)) { cli_unlock((IecClient *)client); return IEC_ERR_STATE; }
     pages++;
   } while (more && have && pages < 4096);
-  if (more) return IEC_ERR_STATE;
-  return IEC_OK;
+  if (more) { cli_unlock((IecClient *)client); return IEC_ERR_STATE; }
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* QueryLog 的 Journal 变量。跟 moreFollows 翻页，把各条 MMS Data 拼进 dst。
    client 客户端句柄；journal 日志名；dst 调用方缓冲；cap 缓冲容量；out_len 实际长度，可空。 */
 int iec_client_log_vars(IecClient *client, const char *journal, uint8_t *dst, size_t cap, size_t *out_len) {
+  cli_lock((IecClient *)client);
+
   uint8_t after[8], prev[8];
   size_t after_n = 0, used = 0, prev_n = 0;
   int have = 0, pages = 0, more = 0;
   if (out_len) *out_len = 0;
-  if (!client || !client->open || !journal || !dst || cap == 0) return IEC_ERR_ARG;
+  if (!client || !client->open || !journal || !dst || cap == 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   if (!journal[0] || !iec_vis_charset_ok((const uint8_t *)journal, strlen(journal)))
-    return IEC_ERR_ARG; /* 日志名不能空，且只能 ISO 646 可打印 */
+  { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   do {
     IecBuf req;
     uint8_t resp[IEC_MMS_RX_CAP];
@@ -230,41 +234,43 @@ int iec_client_log_vars(IecClient *client, const char *journal, uint8_t *dst, si
       iec_mms_journal_read_request(&req, client->invoke++, journal);
     rc = roundtrip(client, req.data, req.len, resp, sizeof(resp), &n);
     iec_buf_free(&req);
-    if (rc != IEC_OK) return rc;
+    if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
     {
       int er = mms_resp_err(resp, n);
-      if (er != IEC_OK) return er;
+      if (er != IEC_OK) { cli_unlock((IecClient *)client); return er; }
     }
-    if (!ber_complete(resp, n)) return IEC_ERR_PARSE;
-    if (confirmed_has_svc(resp, n, IEC_MMS_READ_JOURNAL) != 0) return IEC_ERR_PARSE;
-    if (journal_svc_ok(resp, n) != 0) return IEC_ERR_PARSE; /* 日志条目必须是 JournalEntry SEQUENCE */
-    if (walk_jvars(resp, n, dst, cap, &used) != 0) return IEC_ERR_ARG;
+    if (!ber_complete(resp, n)) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+    if (confirmed_has_svc(resp, n, IEC_MMS_READ_JOURNAL) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+    if (journal_svc_ok(resp, n) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 日志条目必须是 JournalEntry SEQUENCE */
+    if (walk_jvars(resp, n, dst, cap, &used) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     more = journal_more(resp, n);
-    if (more < 0) return IEC_ERR_PARSE; /* 日志 moreFollows 必须 1 字节 */
+    if (more < 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 日志 moreFollows 必须 1 字节 */
     have = last_journal_id(resp, n, after, &after_n) == 0;
-    if (journal_page_stall(more, have, after, after_n, prev, &prev_n)) return IEC_ERR_STATE;
+    if (journal_page_stall(more, have, after, after_n, prev, &prev_n)) { cli_unlock((IecClient *)client); return IEC_ERR_STATE; }
     pages++;
   } while (more && have && pages < 4096);
-  if (more) return IEC_ERR_STATE;
+  if (more) { cli_unlock((IecClient *)client); return IEC_ERR_STATE; }
   if (out_len) *out_len = used;
-  return IEC_OK;
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* QueryLogAfter。entry/n 是起始 EntryID；buf 每行一条注解。
    client 客户端句柄；journal 日志名；entry EntryID；n 长度或个数；buf 多行名字缓冲；cap 缓冲容量。 */
 int iec_client_log_after(IecClient *client, const char *journal, const uint8_t *entry, size_t n, char *buf,
                          size_t cap) {
+  cli_lock((IecClient *)client);
+
   uint8_t after[8], prev[8];
   size_t after_n = 0, prev_n = 0;
   int pages = 0, more = 0, have = 0;
   size_t used = 0;
-  if (!client || !client->open || !journal || (!entry && n)) return IEC_ERR_ARG;
+  if (!client || !client->open || !journal || (!entry && n)) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   if (!journal[0] || !iec_vis_charset_ok((const uint8_t *)journal, strlen(journal)))
-    return IEC_ERR_ARG; /* 日志名不能空，且只能 ISO 646 可打印 */
-  if (n && n != 4 && n != 8) return IEC_ERR_ARG; /* EntryID 只能 4 或 8 字节 */
+  { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
+  if (n && n != 4 && n != 8) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; } /* EntryID 只能 4 或 8 字节 */
   if (buf && cap) buf[0] = 0;
   if (entry && n) {
-    if (n > sizeof(after)) return IEC_ERR_ARG;
+    if (n > sizeof(after)) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     memcpy(after, entry, n);
     after_n = n;
     memcpy(prev, after, n);
@@ -280,28 +286,30 @@ int iec_client_log_after(IecClient *client, const char *journal, const uint8_t *
     iec_mms_journal_read_after_request(&req, client->invoke++, journal, have ? after : NULL, have ? after_n : 0);
     rc = roundtrip(client, req.data, req.len, resp, sizeof(resp), &rn);
     iec_buf_free(&req);
-    if (rc != IEC_OK) return rc;
+    if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
     {
       int er = mms_resp_err(resp, rn);
-      if (er != IEC_OK) return er;
+      if (er != IEC_OK) { cli_unlock((IecClient *)client); return er; }
     }
-    if (!ber_complete(resp, rn)) return IEC_ERR_PARSE;
-    if (confirmed_has_svc(resp, rn, IEC_MMS_READ_JOURNAL) != 0) return IEC_ERR_PARSE;
-    if (journal_svc_ok(resp, rn) != 0) return IEC_ERR_PARSE; /* 日志条目必须是 JournalEntry SEQUENCE */
-    if (walk_ann(resp, rn, buf, cap, &used) != 0) return IEC_ERR_ARG;
+    if (!ber_complete(resp, rn)) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+    if (confirmed_has_svc(resp, rn, IEC_MMS_READ_JOURNAL) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+    if (journal_svc_ok(resp, rn) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 日志条目必须是 JournalEntry SEQUENCE */
+    if (walk_ann(resp, rn, buf, cap, &used) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     more = journal_more(resp, rn);
-    if (more < 0) return IEC_ERR_PARSE; /* 日志 moreFollows 必须 1 字节 */
+    if (more < 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 日志 moreFollows 必须 1 字节 */
     have = last_journal_id(resp, rn, after, &after_n) == 0;
-    if (journal_page_stall(more, have, after, after_n, prev, &prev_n)) return IEC_ERR_STATE;
+    if (journal_page_stall(more, have, after, after_n, prev, &prev_n)) { cli_unlock((IecClient *)client); return IEC_ERR_STATE; }
     pages++;
   } while (more && have && pages < 4096);
-  if (more) return IEC_ERR_STATE;
-  return IEC_OK;
+  if (more) { cli_unlock((IecClient *)client); return IEC_ERR_STATE; }
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* initializeJournal，清空日志。journal 是日志名。应答必须带删除条数。
    client 客户端句柄；journal 日志名。 */
 int iec_client_log_clear(IecClient *client, const char *journal) {
+  cli_lock((IecClient *)client);
+
   IecBuf req;
   uint8_t resp[IEC_MMS_RX_CAP];
   size_t n = 0;
@@ -309,30 +317,30 @@ int iec_client_log_clear(IecClient *client, const char *journal) {
   uint32_t vals[4];
   int nv = 0;
   memset(&req, 0, sizeof(req));
-  if (!client || !client->open || !journal) return IEC_ERR_ARG;
+  if (!client || !client->open || !journal) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   if (!journal[0] || !iec_vis_charset_ok((const uint8_t *)journal, strlen(journal)))
-    return IEC_ERR_ARG; /* 日志名不能空，且只能 ISO 646 可打印 */
+  { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   iec_mms_journal_init_request(&req, client->invoke++, journal);
   rc = roundtrip(client, req.data, req.len, resp, sizeof(resp), &n);
   iec_buf_free(&req);
-  if (rc != IEC_OK) return rc;
+  if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
   {
     int er = mms_resp_err(resp, n);
-    if (er != IEC_OK) return er;
+    if (er != IEC_OK) { cli_unlock((IecClient *)client); return er; }
   }
-  if (!ber_complete(resp, n)) return IEC_ERR_PARSE;
-  if (confirmed_has_svc(resp, n, IEC_MMS_INIT_JOURNAL) != 0) return IEC_ERR_PARSE;
+  if (!ber_complete(resp, n)) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+  if (confirmed_has_svc(resp, n, IEC_MMS_INIT_JOURNAL) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
   {
     static const uint8_t ok[] = {0x80};
     const uint8_t *body = NULL;
     size_t body_n = 0;
-    if (svc_tags_ok(resp, n, IEC_MMS_INIT_JOURNAL, ok, 1) != 0) return IEC_ERR_PARSE; /* 只能带删除条数 */
-    if (confirmed_svc_body(resp, n, IEC_MMS_INIT_JOURNAL, &body, &body_n) != 0) return IEC_ERR_PARSE;
-    if (cli_count_tag(body, body_n, 0x80) != 1) return IEC_ERR_PARSE; /* 删除条数必须出现一次 */
+    if (svc_tags_ok(resp, n, IEC_MMS_INIT_JOURNAL, ok, 1) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 只能带删除条数 */
+    if (confirmed_svc_body(resp, n, IEC_MMS_INIT_JOURNAL, &body, &body_n) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+    if (cli_count_tag(body, body_n, 0x80) != 1) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 删除条数必须出现一次 */
   }
-  if (walk_ctx_uint(resp, n, vals, &nv, 4) != 0) return IEC_ERR_PARSE;
-  if (nv != 1) return IEC_ERR_PARSE; /* initializeJournal 只能带一个删除条数 */
-  return IEC_OK;
+  if (walk_ctx_uint(resp, n, vals, &nv, 4) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+  if (nv != 1) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* initializeJournal 只能带一个删除条数 */
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* 日志状态应答里找 1 字节 mmsDeletable(0x81)。高位服务标签要一直往里走。
@@ -362,6 +370,8 @@ static int walk_jstat_del(const uint8_t *p, size_t n, int *saw) {
 /* reportJournalStatus。journal 是日志名；entries 写出当前条数，可空。
    client 客户端句柄；journal 日志名；entries 条数，可空。 */
 int iec_client_log_status(IecClient *client, const char *journal, uint32_t *entries) {
+  cli_lock((IecClient *)client);
+
   IecBuf req;
   uint8_t resp[IEC_MMS_RX_CAP];
   size_t n = 0;
@@ -369,18 +379,18 @@ int iec_client_log_status(IecClient *client, const char *journal, uint32_t *entr
   uint32_t vals[4];
   int nv = 0;
   memset(&req, 0, sizeof(req));
-  if (!client || !client->open || !journal) return IEC_ERR_ARG;
+  if (!client || !client->open || !journal) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   if (!journal[0] || !iec_vis_charset_ok((const uint8_t *)journal, strlen(journal)))
-    return IEC_ERR_ARG; /* 日志名不能空，且只能 ISO 646 可打印 */
+  { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   iec_mms_journal_status_request(&req, client->invoke++, journal);
   rc = roundtrip(client, req.data, req.len, resp, sizeof(resp), &n);
   iec_buf_free(&req);
-  if (rc != IEC_OK) return rc;
+  if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
   {
     int er = mms_resp_err(resp, n);
-    if (er != IEC_OK) return er;
+    if (er != IEC_OK) { cli_unlock((IecClient *)client); return er; }
   }
-  if (!ber_complete(resp, n)) return IEC_ERR_PARSE;
+  if (!ber_complete(resp, n)) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
   {
     uint32_t jsvc = IEC_MMS_REPORT_JOURNAL_STATUS;
     static const uint8_t ok[] = {0x80, 0x81};
@@ -388,39 +398,43 @@ int iec_client_log_status(IecClient *client, const char *journal, uint32_t *entr
     size_t body_n = 0;
     if (confirmed_has_svc(resp, n, jsvc) != 0) {
       jsvc = IEC_MMS_REPORT_JOURNAL_STATUS_OLD; /* 旧栈把日志状态编成 66 */
-      if (confirmed_has_svc(resp, n, jsvc) != 0) return IEC_ERR_PARSE;
+      if (confirmed_has_svc(resp, n, jsvc) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
     }
-    if (svc_tags_ok(resp, n, jsvc, ok, 2) != 0) return IEC_ERR_PARSE; /* 只能带条数和 mmsDeletable */
-    if (confirmed_svc_body(resp, n, jsvc, &body, &body_n) != 0) return IEC_ERR_PARSE;
+    if (svc_tags_ok(resp, n, jsvc, ok, 2) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 只能带条数和 mmsDeletable */
+    if (confirmed_svc_body(resp, n, jsvc, &body, &body_n) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
     if (cli_count_tag(body, body_n, 0x80) != 1 || cli_count_tag(body, body_n, 0x81) != 1)
-      return IEC_ERR_PARSE; /* currentEntries 和 mmsDeletable 各必须一次 */
+  { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
   }
-  if (walk_ctx_uint(resp, n, vals, &nv, 4) != 0) return IEC_ERR_PARSE;
-  if (nv != 1) return IEC_ERR_PARSE; /* currentEntries 只能带一个条数 */
+  if (walk_ctx_uint(resp, n, vals, &nv, 4) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+  if (nv != 1) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* currentEntries 只能带一个条数 */
   {
     int saw_del = 0;
-    if (walk_jstat_del(resp, n, &saw_del) != 0) return IEC_ERR_PARSE;
-    if (!saw_del) return IEC_ERR_PARSE; /* journal status 必须带 mmsDeletable */
+    if (walk_jstat_del(resp, n, &saw_del) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+    if (!saw_del) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* journal status 必须带 mmsDeletable */
   }
   if (entries) *entries = vals[0];
-  return IEC_OK;
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* GetServerDirectory(LOG)。buf 每行一个日志名。
    client 客户端句柄；buf 多行名字缓冲；cap 缓冲容量。 */
 int iec_client_log_names(IecClient *client, char *buf, size_t cap) {
-  return iec_client_directory(client, IEC_DIR_LOG, buf, cap);
+  cli_lock((IecClient *)client);
+
+  { cli_unlock((IecClient *)client); return iec_client_directory(client, IEC_DIR_LOG, buf, cap); }
 }
 
 /* GetLogicalDeviceDirectory：从命名变量列表抽出逻辑节点名。
    client 客户端句柄；domain MMS 域名；buf 多行名字缓冲；cap 缓冲容量。 */
 int iec_client_ln_dir(IecClient *client, const char *domain, char *buf, size_t cap) {
+  cli_lock((IecClient *)client);
+
   char names[IEC_MMS_RX_CAP];
   size_t used = 0;
   const char *p;
-  if (!client || !domain) return IEC_ERR_ARG;
+  if (!client || !domain) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   names[0] = 0;
-  if (iec_client_names(client, domain, names, sizeof(names)) != IEC_OK) return IEC_ERR;
+  if (iec_client_names(client, domain, names, sizeof(names)) != IEC_OK) { cli_unlock((IecClient *)client); return IEC_ERR; }
   if (buf && cap) buf[0] = 0;
   p = names;
   while (*p) {
@@ -432,7 +446,7 @@ int iec_client_ln_dir(IecClient *client, const char *domain, char *buf, size_t c
     const char *q;
     if (!nl) break;
     ln = dollar && dollar < nl ? (size_t)(dollar - p) : (size_t)(nl - p);
-    if (ln >= sizeof(one)) return IEC_ERR_ARG;
+    if (ln >= sizeof(one)) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     memcpy(one, p, ln);
     one[ln] = 0;
     if (buf && cap) {
@@ -447,7 +461,7 @@ int iec_client_ln_dir(IecClient *client, const char *domain, char *buf, size_t c
         q = n2 ? n2 + 1 : q + w;
       }
       if (!seen) {
-        if (used + ln + 2 >= cap) return IEC_ERR_ARG;
+        if (used + ln + 2 >= cap) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
         memcpy(buf + used, one, ln);
         used += ln;
         buf[used++] = '\n';
@@ -456,7 +470,7 @@ int iec_client_ln_dir(IecClient *client, const char *domain, char *buf, size_t c
     }
     p = nl + 1;
   }
-  return IEC_OK;
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* 数据对象用的功能约束。新 FC 加到这张表。 */
@@ -535,11 +549,13 @@ static int copy_ln_lines(const char *src, const char *ln, int acsi, char *dst, s
 /* GetLogicalNodeDirectory。ln 是逻辑节点；acsi 见 IEC_LN_*。
    client 客户端句柄；domain MMS 域名；ln 逻辑节点名；acsi IEC_LN_*；buf 多行名字缓冲；cap 缓冲容量。 */
 int iec_client_ln_objects(IecClient *client, const char *domain, const char *ln, int acsi, char *buf, size_t cap) {
+  cli_lock((IecClient *)client);
+
   char raw[IEC_MMS_RX_CAP];
   int rc;
-  if (!client || !ln) return IEC_ERR_ARG;
+  if (!client || !ln) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   if (!ln[0] || !iec_vis_charset_ok((const uint8_t *)ln, strlen(ln)))
-    return IEC_ERR_TYPE; /* 逻辑节点名不能空，且只能 ISO 646 可打印 */
+  { cli_unlock((IecClient *)client); return IEC_ERR_TYPE; }
   raw[0] = 0;
     if (acsi == IEC_LN_DATASET)
     rc = iec_client_names_of(client, domain, IEC_NAME_DATASET, raw, sizeof(raw));
@@ -547,18 +563,20 @@ int iec_client_ln_objects(IecClient *client, const char *domain, const char *ln,
     rc = iec_client_names_of(client, NULL, IEC_NAME_LOG, raw, sizeof(raw));
   else
     rc = iec_client_names_of(client, domain, IEC_NAME_VAR, raw, sizeof(raw));
-  if (rc != IEC_OK) return rc;
-  return copy_ln_lines(raw, ln, acsi, buf, cap);
+  if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
+  { cli_unlock((IecClient *)client); return copy_ln_lines(raw, ln, acsi, buf, cap); }
 }
 
 /* 列出该 LN 下各类控制块 MMS 名（目录）。当前值见 iec_client_all_cb_values。
    client 客户端句柄；domain MMS 域名；ln 逻辑节点名；buf 多行名字缓冲；cap 缓冲容量。 */
 int iec_client_all_cb(IecClient *client, const char *domain, const char *ln, char *buf, size_t cap) {
+  cli_lock((IecClient *)client);
+
   static const int kinds[] = {IEC_LN_BRCB, IEC_LN_URCB, IEC_LN_LCB, IEC_LN_SGCB, IEC_LN_GOCB, IEC_LN_MSVCB,
                               IEC_LN_USVCB};
   size_t used = 0;
   int i;
-  if (!client || !ln) return IEC_ERR_ARG;
+  if (!client || !ln) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   if (buf && cap) buf[0] = 0;
   for (i = 0; i < (int)(sizeof(kinds) / sizeof(kinds[0])); i++) {
     char part[IEC_MMS_RX_CAP];
@@ -566,14 +584,14 @@ int iec_client_all_cb(IecClient *client, const char *domain, const char *ln, cha
     part[0] = 0;
     {
       int lrc = iec_client_ln_objects(client, domain, ln, kinds[i], part, sizeof(part));
-      if (lrc != IEC_OK) return lrc;
+      if (lrc != IEC_OK) { cli_unlock((IecClient *)client); return lrc; }
     }
     p = part;
     while (*p) {
       const char *nl = strchr(p, '\n');
       size_t w = nl ? (size_t)(nl - p) : strlen(p);
       if (buf && cap) {
-        if (used + w + 2 >= cap) return IEC_ERR_ARG;
+        if (used + w + 2 >= cap) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
         memcpy(buf + used, p, w);
         used += w;
         buf[used++] = '\n';
@@ -583,20 +601,22 @@ int iec_client_all_cb(IecClient *client, const char *domain, const char *ln, cha
       p = nl + 1;
     }
   }
-  return IEC_OK;
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* 7-2 GetAllCBValues：读每个控制块的使能/定值组当前值，MMS Data 依次排在 dst。
    client 客户端句柄；domain MMS 域名；ln 逻辑节点名；dst 调用方缓冲；cap 缓冲容量；out_len 实际长度，可空。 */
 int iec_client_all_cb_values(IecClient *client, const char *domain, const char *ln, uint8_t *dst, size_t cap,
                              size_t *out_len) {
+  cli_lock((IecClient *)client);
+
   char names[IEC_MMS_RX_CAP];
   const char *p;
   size_t used = 0;
   if (out_len) *out_len = 0;
-  if (!client || !ln) return IEC_ERR_ARG;
+  if (!client || !ln) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   names[0] = 0;
-  if (iec_client_all_cb(client, domain, ln, names, sizeof(names)) != IEC_OK) return IEC_ERR;
+  if (iec_client_all_cb(client, domain, ln, names, sizeof(names)) != IEC_OK) { cli_unlock((IecClient *)client); return IEC_ERR; }
   p = names;
   while (*p) {
     const char *nl = strchr(p, '\n');
@@ -606,19 +626,19 @@ int iec_client_all_cb_values(IecClient *client, const char *domain, const char *
     uint8_t resp[IEC_MMS_RX_CAP];
     size_t n = 0, one = 0;
     uint8_t tmp[IEC_MMS_RX_CAP];
-    if (w >= sizeof(item)) return IEC_ERR_ARG;
+    if (w >= sizeof(item)) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     memcpy(item, p, w);
     item[w] = 0;
     if (strstr(item, "$BR$") || strstr(item, "$RP$")) {
-      if (cb_attr(attr, sizeof(attr), item, "RptEna") != 0) return IEC_ERR_ARG;
+      if (cb_attr(attr, sizeof(attr), item, "RptEna") != 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     } else if (strstr(item, "$GO$")) {
-      if (cb_attr(attr, sizeof(attr), item, "GoEna") != 0) return IEC_ERR_ARG;
+      if (cb_attr(attr, sizeof(attr), item, "GoEna") != 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     } else if (strstr(item, "$MS$") || strstr(item, "$US$")) {
-      if (cb_attr(attr, sizeof(attr), item, "SvEna") != 0) return IEC_ERR_ARG;
+      if (cb_attr(attr, sizeof(attr), item, "SvEna") != 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     } else if (strstr(item, "$LG$")) {
-      if (cb_attr(attr, sizeof(attr), item, "LogEna") != 0) return IEC_ERR_ARG;
+      if (cb_attr(attr, sizeof(attr), item, "LogEna") != 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     } else if (strstr(item, "SGCB")) {
-      if (cb_attr(attr, sizeof(attr), item, "ActSG") != 0) return IEC_ERR_ARG;
+      if (cb_attr(attr, sizeof(attr), item, "ActSG") != 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
     } else {
       if (!nl) break;
       p = nl + 1;
@@ -626,11 +646,11 @@ int iec_client_all_cb_values(IecClient *client, const char *domain, const char *
     }
     {
       int rrc = submit_read(client, domain, attr, resp, sizeof(resp), &n);
-      if (rrc != IEC_OK) return rrc;
+      if (rrc != IEC_OK) { cli_unlock((IecClient *)client); return rrc; }
       rrc = take_read_list(resp, n, tmp, sizeof(tmp), &one);
-      if (rrc != IEC_OK) return rrc;
-      if (!one) return IEC_ERR_PARSE;
-      if (!dst || used + one > cap) return IEC_ERR_ARG;
+      if (rrc != IEC_OK) { cli_unlock((IecClient *)client); return rrc; }
+      if (!one) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+      if (!dst || used + one > cap) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
       memcpy(dst + used, tmp, one);
       used += one;
     }
@@ -638,6 +658,6 @@ int iec_client_all_cb_values(IecClient *client, const char *domain, const char *
     p = nl + 1;
   }
   if (out_len) *out_len = used;
-  return IEC_OK;
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 

@@ -45,7 +45,7 @@ const char *iec_edition_ns(int edition) {
     case IEC_EDITION_2_1:
       return "IEC 61850-6:2007B4";
     case IEC_EDITION_2_2:
-      return "IEC 61850-6:2007B5";
+      return "IEC 61850-6:2007C5";
     default:
       return "";
   }
@@ -60,7 +60,8 @@ int iec_edition_from_name(const char *name) {
     return IEC_EDITION_1;
   if (ieq(name, "Ed2.1") || ieq(name, "2.1") || ieq(name, "2007B4") || ieq(name, "IEC 61850-6:2007B4"))
     return IEC_EDITION_2_1;
-  if (ieq(name, "Ed2.2") || ieq(name, "2.2") || ieq(name, "2007B5") || ieq(name, "IEC 61850-6:2007B5"))
+  if (ieq(name, "Ed2.2") || ieq(name, "2.2") || ieq(name, "2007B5") || ieq(name, "IEC 61850-6:2007B5") ||
+      ieq(name, "2007C5") || ieq(name, "IEC 61850-6:2007C5"))
     return IEC_EDITION_2_2;
   if (ieq(name, "Ed2") || ieq(name, "2") || ieq(name, "2.0") || ieq(name, "2007") || ieq(name, "2007B") ||
       ieq(name, "IEC 61850-6:2007B"))
@@ -227,6 +228,8 @@ int iec_comm_ready(void) {
   if (iec_edition_from_name("Ed2.1") != IEC_EDITION_2_1) return IEC_ERR;
   if (iec_edition_from_name("2007B4") != IEC_EDITION_2_1) return IEC_ERR;
   if (iec_edition_from_scl("2007", "B", "4") != IEC_EDITION_2_1) return IEC_ERR;
+  if (iec_edition_from_name("2007C5") != IEC_EDITION_2_2) return IEC_ERR;
+  if (strcmp(iec_edition_ns(IEC_EDITION_2_2), "IEC 61850-6:2007C5") != 0) return IEC_ERR;
   if (!iec_edition_has(IEC_EDITION_2, IEC_FEAT_TEST_MODE)) return IEC_ERR;
   if (iec_edition_has(IEC_EDITION_1, IEC_FEAT_TEST_MODE)) return IEC_ERR;
   if (!iec_edition_has(IEC_EDITION_2_1, IEC_FEAT_GOOSE_FIXED)) return IEC_ERR;

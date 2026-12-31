@@ -147,6 +147,10 @@ var (
 	fnFileDir      func(unsafe.Pointer, *byte, uintptr) int32
 	fnFileAttr     func(unsafe.Pointer, string, *uint32, *uint32) int32
 	fnFileObtain   func(unsafe.Pointer, string, string) int32
+	fnSetFileChunk func(unsafe.Pointer, uintptr) int32
+	fnFileChunk    func(unsafe.Pointer) uintptr
+	fnSetObtainQueue func(unsafe.Pointer, int32) int32
+	fnObtainQueue  func(unsafe.Pointer) int32
 	fnSgcbInfo     func(unsafe.Pointer, unsafe.Pointer) int32
 
 	// 其余公开 C 接口，名字与 iec_* 对应。先调 Load。
@@ -379,12 +383,14 @@ var (
 	IecReportParse func(unsafe.Pointer, uintptr, unsafe.Pointer, unsafe.Pointer, uintptr, unsafe.Pointer) int32
 	IecReportInclusion func(unsafe.Pointer, uintptr, unsafe.Pointer, uintptr, unsafe.Pointer) int32
 	IecReportReason func(unsafe.Pointer, uintptr, unsafe.Pointer, uintptr, unsafe.Pointer) int32
+	IecReportReasm  func(unsafe.Pointer, unsafe.Pointer, uintptr, unsafe.Pointer, unsafe.Pointer, uintptr) int32
 	IecGooseSetHook func(unsafe.Pointer, unsafe.Pointer, unsafe.Pointer)
 	IecGooseTick func(unsafe.Pointer, uint32)
 	IecGooseEnable func(unsafe.Pointer, int32, int32) int32
 	IecGooseSubCount func(unsafe.Pointer, int32) int32
 	IecGooseSubAt func(unsafe.Pointer, int32, int32, unsafe.Pointer, uintptr) int32
 	IecGooseSetSec func(unsafe.Pointer, int32, unsafe.Pointer, uintptr, uint32) int32
+	IecGooseSetSecNext func(unsafe.Pointer, int32, unsafe.Pointer, uintptr, uint32) int32
 	IecGooseDecode func(unsafe.Pointer, uintptr, unsafe.Pointer, uintptr, unsafe.Pointer, unsafe.Pointer, unsafe.Pointer, unsafe.Pointer) int32
 	IecGooseAlldata func(unsafe.Pointer, uintptr, unsafe.Pointer, uintptr, unsafe.Pointer) int32
 	IecGooseApply func(unsafe.Pointer, unsafe.Pointer, uintptr) int32
@@ -398,6 +404,7 @@ var (
 	IecSv92leGet func(unsafe.Pointer, uintptr, int32, unsafe.Pointer, unsafe.Pointer) int32
 	IecSvPublish func(unsafe.Pointer, int32) int32
 	IecSvSetSec func(unsafe.Pointer, int32, unsafe.Pointer, uintptr, uint32) int32
+	IecSvSetSecNext func(unsafe.Pointer, int32, unsafe.Pointer, uintptr, uint32) int32
 	IecSvEnable func(unsafe.Pointer, int32, int32) int32
 	IecSvPhyaddr func(unsafe.Pointer, int32, unsafe.Pointer, unsafe.Pointer, unsafe.Pointer, unsafe.Pointer) int32
 	IecSvSetPhyaddr func(unsafe.Pointer, int32, unsafe.Pointer, uint8, uint16, uint16) int32
@@ -442,6 +449,9 @@ var (
 	IecServerSetOsi func(unsafe.Pointer, string, string, string, string, int32) int32
 	IecTlsSupported func() int32
 	IecServerPoll func(unsafe.Pointer, int32) int32
+	IecServerSetNonblock func(unsafe.Pointer, int32) int32
+	IecServerNonblock func(unsafe.Pointer) int32
+	IecServerAbort func(unsafe.Pointer, uint32) int32
 	IecServerRequestStop func(unsafe.Pointer)
 	IecServerRunning func(unsafe.Pointer) int32
 	IecClientCreate func() unsafe.Pointer
@@ -459,7 +469,11 @@ var (
 	IecClientOutstanding func(unsafe.Pointer) uint32
 	IecClientLastInvoke func(unsafe.Pointer) uint32
 	IecClientPostRead func(unsafe.Pointer, string, string) int32
+	IecClientPostWrite func(unsafe.Pointer, string, string, unsafe.Pointer, uintptr) int32
 	IecClientWaitMms func(unsafe.Pointer, unsafe.Pointer, uintptr, unsafe.Pointer) int32
+	IecClientSetNonblock func(unsafe.Pointer, int32) int32
+	IecClientNonblock func(unsafe.Pointer) int32
+	IecClientPoll func(unsafe.Pointer, int32) int32
 	IecClientCancelInvoke func(unsafe.Pointer, uint32) int32
 	IecClientReadN func(unsafe.Pointer, string, unsafe.Pointer, int32, unsafe.Pointer, uintptr, unsafe.Pointer) int32
 	IecClientWriteN func(unsafe.Pointer, string, unsafe.Pointer, int32, unsafe.Pointer, uintptr) int32
@@ -503,6 +517,8 @@ var (
 	IecClientWriteBitstrBytes func(unsafe.Pointer, string, string, unsafe.Pointer, int32) int32
 	IecClientReadVis func(unsafe.Pointer, string, string, unsafe.Pointer, uintptr) int32
 	IecClientWriteVis func(unsafe.Pointer, string, string, string) int32
+	IecClientSetVisCap func(unsafe.Pointer, string, string, int32) int32
+	IecClientVisCap func(unsafe.Pointer, string, string) int32
 	IecClientReadUtf8 func(unsafe.Pointer, string, string, unsafe.Pointer, uintptr) int32
 	IecClientWriteUtf8 func(unsafe.Pointer, string, string, string) int32
 	IecClientWriteOctets func(unsafe.Pointer, string, string, unsafe.Pointer, uintptr) int32
@@ -533,6 +549,8 @@ var (
 	IecClientFileAttr func(unsafe.Pointer, string, unsafe.Pointer, unsafe.Pointer) int32
 	IecClientFileObtain func(unsafe.Pointer, string, string) int32
 	IecClientFileAdd func(unsafe.Pointer, string, unsafe.Pointer, uintptr) int32
+	IecClientSetFileChunk func(unsafe.Pointer, uintptr) int32
+	IecClientFileChunk    func(unsafe.Pointer) uintptr
 	IecClientFileGet func(unsafe.Pointer, string, unsafe.Pointer, uintptr, unsafe.Pointer) int32
 	IecClientGetRcb func(unsafe.Pointer, string, string, unsafe.Pointer) int32
 	IecClientGetGocb func(unsafe.Pointer, string, string, unsafe.Pointer) int32
@@ -840,6 +858,10 @@ func lib() error {
 	purego.RegisterLibFunc(&fnFileDir, handle, "iec_file_dir")
 	purego.RegisterLibFunc(&fnFileAttr, handle, "iec_file_attr")
 	purego.RegisterLibFunc(&fnFileObtain, handle, "iec_file_obtain")
+	purego.RegisterLibFunc(&fnSetFileChunk, handle, "iec_model_set_file_chunk")
+	purego.RegisterLibFunc(&fnFileChunk, handle, "iec_model_file_chunk")
+	purego.RegisterLibFunc(&fnSetObtainQueue, handle, "iec_model_set_obtain_queue")
+	purego.RegisterLibFunc(&fnObtainQueue, handle, "iec_model_obtain_queue")
 	purego.RegisterLibFunc(&fnSgcbInfo, handle, "iec_sgcb_info")
 	// 绑定其余公开 C 接口。
 	// 安装日志挂钩。fn 为 NULL 表示库不再上报。user 原样传给 fn。
@@ -1300,6 +1322,7 @@ func lib() error {
 	purego.RegisterLibFunc(&IecReportInclusion, handle, "iec_report_inclusion")
 	// 各成员 ReasonCode（IEC_TRG_*）。IecRptPdu.reason 只保留前 64 个成员。 reason 每成员 1 字节；cap 容量；nmem 写出成员数，可空。
 	purego.RegisterLibFunc(&IecReportReason, handle, "iec_report_reason")
+	purego.RegisterLibFunc(&IecReportReasm, handle, "iec_report_reasm")
 	// GOOSE，以太网类型 IEC_ETH_GOOSE（0x88B8）。钩子收到的是完整以太网帧。
 	purego.RegisterLibFunc(&IecGooseSetHook, handle, "iec_goose_set_hook")
 	// 按心跳间隔推进 GOOSE 重传。
@@ -1312,6 +1335,8 @@ func lib() error {
 	purego.RegisterLibFunc(&IecGooseSubAt, handle, "iec_goose_sub_at")
 	// 设置 GOOSE 62351-6 密钥。alg 见 IEC_SEC_*；alg 为 0 关闭。key_id 不能是 0。 打开后发布帧带扩展，decode/apply 校验 MAC。IEC_SEC_AES_GCM_128 同时加密 APDU。 未设置时无签名帧行为不变。
 	purego.RegisterLibFunc(&IecGooseSetSec, handle, "iec_goose_set_sec")
+	// 登记 GOOSE 62351-6 下一把密钥。参数与 iec_goose_set_sec 相同。alg 为 0 清除下一把。
+	purego.RegisterLibFunc(&IecGooseSetSecNext, handle, "iec_goose_set_sec_next")
 	// 解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员。
 	purego.RegisterLibFunc(&IecGooseDecode, handle, "iec_goose_decode")
 	// 取出 GOOSE allData（IEC_GOOSE_ALLDATA）。dst/cap 装成员 MMS Data；out_len 写长度，可空。 必选字段和 DatSet/goID 与 iec_goose_decode 同一套。allData 里每个成员必须是一条 MMS Data。
@@ -1338,6 +1363,8 @@ func lib() error {
 	purego.RegisterLibFunc(&IecSvPublish, handle, "iec_sv_publish")
 	// 设置采样值 62351-6 密钥。参数与 iec_goose_set_sec 相同。
 	purego.RegisterLibFunc(&IecSvSetSec, handle, "iec_sv_set_sec")
+	// 登记采样值 62351-6 下一把密钥。参数与 iec_sv_set_sec 相同。alg 为 0 清除下一把。
+	purego.RegisterLibFunc(&IecSvSetSecNext, handle, "iec_sv_set_sec_next")
 	// 装置侧打开或关闭采样值发布（与主站写该控制块使能同一套状态）。
 	purego.RegisterLibFunc(&IecSvEnable, handle, "iec_sv_enable")
 	// 读 SvCB.DstAddress（PHYCOMADDR）。mac 必填；prio/vlan/appid 可空。
@@ -1426,6 +1453,10 @@ func lib() error {
 	purego.RegisterLibFunc(&IecTlsSupported, handle, "iec_tls_supported")
 	// timeout_ms 是 select 等待毫秒，0 表示只扫一遍。
 	purego.RegisterLibFunc(&IecServerPoll, handle, "iec_server_poll")
+	purego.RegisterLibFunc(&IecServerSetNonblock, handle, "iec_server_set_nonblock")
+	purego.RegisterLibFunc(&IecServerNonblock, handle, "iec_server_nonblock")
+	// 服务端主动 Abort。conn_id 为 0 表示全部已关联连接。
+	purego.RegisterLibFunc(&IecServerAbort, handle, "iec_server_abort")
 	// 请求停止 poll 循环。
 	purego.RegisterLibFunc(&IecServerRequestStop, handle, "iec_server_request_stop")
 	// 服务端是否仍在运行。
@@ -1460,8 +1491,14 @@ func lib() error {
 	purego.RegisterLibFunc(&IecClientLastInvoke, handle, "iec_client_last_invoke")
 	// 发出读请求但不收响应，占用一条 outstanding。
 	purego.RegisterLibFunc(&IecClientPostRead, handle, "iec_client_post_read")
-	// 收取一条 MMS PDU（配合 post_read）。应答必须是 Read 服务，invokeID 对上尚未完成的请求，且只能有一条访问结果。 等待期间对端来拉文件时先回 FileOpen/Read/Close，再继续等这条 Read。
+	// 发出写请求但不收响应，占用一条 outstanding。val 必须刚好是一条 MMS Data。
+	purego.RegisterLibFunc(&IecClientPostWrite, handle, "iec_client_post_write")
+	// 收取一条 MMS PDU（配合 post_read / post_write）。应答必须是 Read 或 Write，invokeID 对上尚未完成的请求。
 	purego.RegisterLibFunc(&IecClientWaitMms, handle, "iec_client_wait_mms")
+	// 客户端套接字非阻塞。缺省关闭。
+	purego.RegisterLibFunc(&IecClientSetNonblock, handle, "iec_client_set_nonblock")
+	purego.RegisterLibFunc(&IecClientNonblock, handle, "iec_client_nonblock")
+	purego.RegisterLibFunc(&IecClientPoll, handle, "iec_client_poll")
 	// 取消指定 invoke 的未完成确认请求。已完成或不存在则失败。Cancel-Response / Cancel-Error 必须带回同一 invoke。
 	purego.RegisterLibFunc(&IecClientCancelInvoke, handle, "iec_client_cancel_invoke")
 	// 一次读多个 MMS 变量，各成员 Data 依次排在 dst；任一条失败则整次失败。
@@ -1548,6 +1585,10 @@ func lib() error {
 	purego.RegisterLibFunc(&IecClientReadVis, handle, "iec_client_read_vis")
 	// text 须为 ISO 646 可打印字符。
 	purego.RegisterLibFunc(&IecClientWriteVis, handle, "iec_client_write_vis")
+	// 记下可见字符串上限。未 data_def 时写前按这个上限预检。cap 为 0 清掉，写回按 255。
+	purego.RegisterLibFunc(&IecClientSetVisCap, handle, "iec_client_set_vis_cap")
+	// 已记下的可见字符串上限。没有则返回 0。
+	purego.RegisterLibFunc(&IecClientVisCap, handle, "iec_client_vis_cap")
 	// Unicode255 叶子。读时 VisibleString 会按 UTF-8 文本收下；写时按 MMSString（0x90）编码。 目标缓冲装不下时失败，不截断。内容须为合法 UTF-8 且不能夹 0。
 	purego.RegisterLibFunc(&IecClientReadUtf8, handle, "iec_client_read_utf8")
 	// 写 Unicode255，按 MMSString（0x90）编码。
@@ -1608,6 +1649,8 @@ func lib() error {
 	purego.RegisterLibFunc(&IecClientFileObtain, handle, "iec_client_file_obtain")
 	// 在客户端侧准备文件，供对端来拉。
 	purego.RegisterLibFunc(&IecClientFileAdd, handle, "iec_client_file_add")
+	purego.RegisterLibFunc(&IecClientSetFileChunk, handle, "iec_client_set_file_chunk")
+	purego.RegisterLibFunc(&IecClientFileChunk, handle, "iec_client_file_chunk")
 	// GetFile：连续 FileOpen/FileRead/FileClose，把内容写入 dst。out_len 写长度，可空。
 	purego.RegisterLibFunc(&IecClientFileGet, handle, "iec_client_file_get")
 	// 读出缓冲或非缓冲报告控制块当前各属性。item 是 LN$BR$实例 或 LN$RP$实例。
@@ -2642,6 +2685,26 @@ func (m *Model) FileCount() int {
 /* 装置侧 ObtainFile。源必须已在本进程。 */
 func (m *Model) FileObtain(source, dest string) error {
 	return goErr(fnFileObtain(m.h, source, dest))
+}
+
+/* FileRead 一块上限。n 为 0 恢复 4096。 */
+func (m *Model) SetFileChunk(n uintptr) error {
+	return goErr(fnSetFileChunk(m.h, n))
+}
+
+/* 当前 FileRead 块长。 */
+func (m *Model) FileChunk() uintptr {
+	return fnFileChunk(m.h)
+}
+
+/* ObtainFile 忙时排队。缺省关闭。 */
+func (m *Model) SetObtainQueue(on int) error {
+	return goErr(fnSetObtainQueue(m.h, int32(on)))
+}
+
+/* ObtainFile 排队是否打开。 */
+func (m *Model) ObtainQueue() int {
+	return int(fnObtainQueue(m.h))
 }
 
 /* 第 index 个进程内文件名。 */

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SCL xmlns="http://www.iec.ch/61850/2003/SCL" version="2007" revision="B" release="4">
+  <Header id="BADWYE"/>
+  <IED name="X">
+    <AccessPoint name="S1">
+      <Server>
+        <Authentication none="true"/>
+        <LDevice inst="LD0">
+          <LN0 lnClass="LLN0" inst="" lnType="LLN0_T"/>
+        </LDevice>
+      </Server>
+    </AccessPoint>
+  </IED>
+  <DataTypeTemplates>
+    <LNodeType id="LLN0_T" lnClass="LLN0">
+      <DO name="A" type="WYE_T"/>
+    </LNodeType>
+    <DOType id="WYE_T" cdc="WYE">
+      <DA name="q" fc="MX" bType="Quality"/>
+    </DOType>
+  </DataTypeTemplates>
+</SCL>

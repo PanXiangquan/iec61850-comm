@@ -40,12 +40,25 @@ static void watch_set_uint(IecNode *n, uint32_t v) {
   else if (s->kind == IEC_KIND_INT || s->kind == IEC_KIND_ENUM) s->i32 = (int32_t)v;
 }
 
+/* 引用整串相等，或在 $ / . 后以该名字结尾。避免 gcb 误中 gcb2。 */
+static int watch_ref_tok(const char *vis, const char *tok) {
+  size_t nv, nt;
+  if (!vis || !tok || !tok[0]) return 0;
+  if (strcmp(vis, tok) == 0) return 1;
+  nv = strlen(vis);
+  nt = strlen(tok);
+  if (nv > nt && (vis[nv - nt - 1] == '$' || vis[nv - nt - 1] == '.' || vis[nv - nt - 1] == '/') &&
+      strcmp(vis + nv - nt, tok) == 0)
+    return 1;
+  return 0;
+}
+
 /* 监视引用是否指向本模型对象。 */
 static int watch_ref_ok(const char *vis, const char *name, const char *id, const char *full) {
   if (!vis || !vis[0]) return 0;
-  if (full && full[0] && strstr(vis, full)) return 1;
-  if (name && strstr(vis, name)) return 1;
-  if (id && id[0] && strstr(vis, id)) return 1;
+  if (full && full[0] && watch_ref_tok(vis, full)) return 1;
+  if (name && watch_ref_tok(vis, name)) return 1;
+  if (id && id[0] && watch_ref_tok(vis, id)) return 1;
   return 0;
 }
 
@@ -73,6 +86,16 @@ static void watch_ln(IecNode *ln, IecModel *m) {
       watch_set_uint(watch_child(ln, "ConfRevNum"), g->rx_seen ? g->rx_conf_rev : 0);
       break;
     }
+    if (i >= m->ngse) {
+      int live = 0, sim = 0;
+      uint32_t st = 0, conf = 0;
+      if (iec_sub_watch(m, vis, 0, &live, &sim, &st, &conf)) {
+        watch_set_bool(watch_child(ln, "St"), live);
+        watch_set_bool(watch_child(ln, "SimSt"), sim);
+        watch_set_uint(watch_child(ln, "LastStNum"), st);
+        watch_set_uint(watch_child(ln, "ConfRevNum"), conf);
+      }
+    }
   }
   if (sref) {
     const char *vis = watch_vis(sref);
@@ -89,6 +112,15 @@ static void watch_ln(IecNode *ln, IecModel *m) {
       watch_set_bool(watch_child(ln, "SimSt"), s->rx_live && s->rx_sim);
       watch_set_uint(watch_child(ln, "ConfRevNum"), s->rx_seen ? s->rx_conf_rev : 0);
       break;
+    }
+    if (i >= m->nsv) {
+      int live = 0, sim = 0;
+      uint32_t st = 0, conf = 0;
+      if (iec_sub_watch(m, vis, 1, &live, &sim, &st, &conf)) {
+        watch_set_bool(watch_child(ln, "St"), live);
+        watch_set_bool(watch_child(ln, "SimSt"), sim);
+        watch_set_uint(watch_child(ln, "ConfRevNum"), conf);
+      }
     }
   }
   for (c = ln->child; c; c = c->next) watch_ln(c, m);

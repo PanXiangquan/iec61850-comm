@@ -20,6 +20,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* FileRead 余量旁表，定义在 client_file.c。 */
+void iec_cli_file_rem_drop(IecClient *client);
+/* 客户端作为文件服务时的 FileRead 块长。未设置时 4096。 */
+size_t iec_cli_file_chunk_of(const IecClient *client);
+/* 丢掉该客户端的 FileRead 块长旁表。 */
+void iec_cli_file_chunk_drop(IecClient *client);
+
 #ifdef _WIN32
 #define OSFD(fd) ((SOCKET)(fd))  /* 把套接字句柄转成当前系统的套接字类型。 */
 #else
@@ -28,10 +35,65 @@
 
 #include "mms/client/client_priv.h"
 
-/* 收一帧 TPKT。有 TLS 则先解密。
+/* 非阻塞收满一帧 TPKT。未收齐返回 1，失败返回 -1。 */
+static int cli_recv_nb_tpkt(IecClient *c, uint8_t *buf, size_t cap, size_t *n) {
+  size_t got = 0, need;
+  int rc;
+  if (!c->rx) {
+    c->rx = (uint8_t *)malloc(IEC_MMS_RX_CAP);
+    if (!c->rx) return -1;
+  }
+  if (c->rx_n < 4) {
+    if (c->tls) rc = iec_tls_read_some(c->tls, c->rx + c->rx_n, 4 - c->rx_n, &got);
+    else rc = iec_sock_recv_some(c->fd, c->rx + c->rx_n, 4 - c->rx_n, &got);
+    if (rc != 0) return rc;
+    c->rx_n += got;
+    if (c->rx_n < 4) return 1;
+  }
+  if (c->rx[0] != 3 || c->rx[1] != 0) return -1;
+  need = ((size_t)c->rx[2] << 8) | c->rx[3];
+  if (need < 7 || need > cap || need > IEC_MMS_RX_CAP) return -1;
+  if (c->rx_n < need) {
+    if (c->tls) rc = iec_tls_read_some(c->tls, c->rx + c->rx_n, need - c->rx_n, &got);
+    else rc = iec_sock_recv_some(c->fd, c->rx + c->rx_n, need - c->rx_n, &got);
+    if (rc != 0) return rc;
+    c->rx_n += got;
+    if (c->rx_n < need) return 1;
+  }
+  memcpy(buf, c->rx, need);
+  *n = need;
+  c->rx_n = 0;
+  return 0;
+}
+
+/* 收一帧 TPKT。有 TLS 则先解密。非阻塞未收齐返回 1。
    c 客户端；buf/cap 缓冲；got 写出长度。 */
 static int cli_recv(IecClient *c, uint8_t *buf, size_t cap, size_t *got) {
+  if (c && c->nb) return cli_recv_nb_tpkt(c, buf, cap, got);
   return iec_tpkt_io_recv(c->fd, c->tls, buf, cap, got);
+}
+
+/* 关联阶段等到套接字可读。超时返回 -1。 */
+static int cli_wait_fd(IecClient *c) {
+  fd_set rf;
+  struct timeval tv;
+  int ms;
+  if (!c || c->fd == IEC_SOCK_NONE) return -1;
+  ms = c->hs_to > 0 ? c->hs_to : 1000;
+  FD_ZERO(&rf);
+  FD_SET(OSFD(c->fd), &rf);
+  tv.tv_sec = ms / 1000;
+  tv.tv_usec = (ms % 1000) * 1000;
+  return select((int)c->fd + 1, &rf, NULL, NULL, &tv) > 0 ? 0 : -1;
+}
+
+/* 关联阶段收满一帧。非阻塞时等到齐或超时。 */
+static int cli_recv_assoc(IecClient *c, uint8_t *buf, size_t cap, size_t *got) {
+  for (;;) {
+    int rr = cli_recv(c, buf, cap, got);
+    if (rr != 1) return rr;
+    if (cli_wait_fd(c) != 0) return -1;
+  }
 }
 
 /* 发一帧 TPKT。有 TLS 则先加密。
@@ -47,6 +109,90 @@ static void client_note(IecClient *c, const char *api, const char *file, int lin
   iec_diag(IEC_LOG_ERROR, api, file, line, "%s", s ? s : "");
 }
 #define set_err(c, s) client_note((c), __func__, __FILE__, __LINE__, (s))
+
+/* 进入客户端递归锁。空句柄无效果。 */
+static void cli_lock(IecClient *c) {
+  if (c) iec_lock_enter(c->lock);
+}
+
+/* 离开客户端递归锁。 */
+static void cli_unlock(IecClient *c) {
+  if (c) iec_lock_leave(c->lock);
+}
+
+/* 拼 vis 缓存键。 */
+static void vis_key(char *dst, size_t cap, const char *domain, const char *item) {
+  snprintf(dst, cap, "%s/%s", domain ? domain : "", item ? item : "");
+}
+
+/* 记下该叶子的可见字符串上限。同键覆盖。 */
+static void vis_cache_put(IecClient *c, const char *domain, const char *item, int cap) {
+  char key[IEC_MMS_ITEM_MAX + 80];
+  int i;
+  IecVisCap *nw;
+  if (!c || cap < 1 || cap > 255) return;
+  vis_key(key, sizeof(key), domain, item);
+  for (i = 0; i < c->nviscap; i++) {
+    if (strcmp(c->viscap[i].key, key) == 0) {
+      c->viscap[i].cap = (uint16_t)cap;
+      return;
+    }
+  }
+  nw = (IecVisCap *)realloc(c->viscap, (size_t)(c->nviscap + 1) * sizeof(IecVisCap));
+  if (!nw) return;
+  c->viscap = nw;
+  vis_key(c->viscap[c->nviscap].key, sizeof(c->viscap[c->nviscap].key), domain, item);
+  c->viscap[c->nviscap].cap = (uint16_t)cap;
+  c->nviscap++;
+}
+
+/* 已缓存的上限；没有则 0。 */
+static int vis_cache_get(const IecClient *c, const char *domain, const char *item) {
+  char key[IEC_MMS_ITEM_MAX + 80];
+  int i;
+  if (!c) return 0;
+  vis_key(key, sizeof(key), domain, item);
+  for (i = 0; i < c->nviscap; i++)
+    if (strcmp(c->viscap[i].key, key) == 0) return (int)c->viscap[i].cap;
+  return 0;
+}
+
+/* 写可见字符串前检查长度。已 data_def 或 set_vis_cap 则按叶子上限，否则按 255。 */
+static int vis_write_ok(IecClient *c, const char *domain, const char *item, const char *text) {
+  int cap, n;
+  if (!text) return IEC_ERR_ARG;
+  n = (int)strlen(text);
+  cap = vis_cache_get(c, domain, item);
+  if (cap <= 0) cap = 255;
+  if (n > cap) return IEC_ERR_TYPE;
+  return IEC_OK;
+}
+
+/* 记下可见字符串上限。cap 为 0 时清掉该叶子，写回按 255。 */
+int iec_cli_vis_set(IecClient *c, const char *domain, const char *item, int cap) {
+  int i;
+  char key[IEC_MMS_ITEM_MAX + 80];
+  if (!c || !domain || !item) return IEC_ERR_ARG;
+  if (cap < 0 || cap > 255) return IEC_ERR_ARG;
+  if (cap == 0) {
+    vis_key(key, sizeof(key), domain, item);
+    for (i = 0; i < c->nviscap; i++) {
+      if (strcmp(c->viscap[i].key, key) == 0) {
+        c->viscap[i] = c->viscap[c->nviscap - 1];
+        c->nviscap--;
+        break;
+      }
+    }
+    return IEC_OK;
+  }
+  vis_cache_put(c, domain, item, cap);
+  return vis_cache_get(c, domain, item) == cap ? IEC_OK : IEC_ERR_NOMEM;
+}
+
+/* 已记下的上限；没有则 0。 */
+int iec_cli_vis_get(const IecClient *c, const char *domain, const char *item) {
+  return vis_cache_get(c, domain, item);
+}
 
 /* DataAccessError 映到 IEC_ERR_*。 */
 static int da_to_err(uint32_t da) {

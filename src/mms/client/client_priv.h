@@ -2,6 +2,12 @@
 #define IEC_CLIENT_PRIV_H
 /* MMS 客户端内部状态。字段顺序与拆出前相同，布局和性能不变。 */
 
+/* 客户端记下的可见字符串上限。 */
+typedef struct IecVisCap {
+  char key[IEC_MMS_ITEM_MAX + 80]; /* domain 与 item 拼成的键 */
+  uint16_t cap; /* VisStringN / UnicodeN 上限 */
+} IecVisCap;
+
 struct IecClient {
   /* 连接与关联 */
   IecSock fd;          /* TCP 套接字，未连接为 IEC_SOCK_NONE */
@@ -36,6 +42,18 @@ struct IecClient {
   int edition; /* IEC_EDITION_*，0 表示兼容档 */
   char tls_cert[IEC_PATH_MAX]; /* 客户端证书 PEM，空则握手不送证书 */
   char tls_key[IEC_PATH_MAX]; /* 客户端私钥 PEM */
+  int nb; /* 非 0 表示套接字非阻塞收包，缺省 0 */
+  uint8_t *rx; /* 非阻塞半截 TPKT */
+  size_t rx_n; /* rx 已收长度 */
+  uint8_t *ses; /* 非阻塞 COTP 分段拼装 */
+  size_t ses_n; /* ses 已拼长度 */
+  int assembling; /* 非 0 表示正在拼 COTP 分段 */
+  uint8_t *held; /* poll 先收到的确认 PDU，留给 wait_mms */
+  size_t held_n; /* held 有效长度 */
+  void *lock; /* 同一句柄上的公开接口串行。递归锁，内部再调公开接口不会自锁 */
+  IecVisCap *viscap; /* data_def 记下的可见字符串上限 */
+  int nviscap; /* viscap 有效条数 */
+  int hs_to; /* 最近一次 connect 的超时毫秒，非阻塞握手用 */
 };
 
 #endif

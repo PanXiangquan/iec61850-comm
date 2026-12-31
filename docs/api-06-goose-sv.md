@@ -397,7 +397,7 @@ int iec_goose_set_datset(IecModel *model, int index, const char *datset);
 <details>
 <summary><code>iec_goose_set_sec</code> — 设置 GOOSE 62351-6 密钥；alg 为 0 关闭</summary>
 
-设置 GOOSE 62351-6 密钥。`alg` 见 `IEC_SEC_*`；`alg` 为 0 关闭。`key_id` 不能是 0。HMAC 密钥 32 字节，AES-GMAC-128 与 AES-GCM-128 密钥 16 字节。打开后发布帧带以太网扩展，`decode`/`apply` 校验 MAC。`IEC_SEC_AES_GCM_128` 同时加密 APDU，解开后再解析。未设置时无签名帧行为不变。本端已开密钥时，`apply` 拒绝无签名帧。
+设置 GOOSE 62351-6 密钥。`alg` 见 `IEC_SEC_*`；`alg` 为 0 关闭。`key_id` 不能是 0。HMAC 密钥 32 字节，AES-GMAC-128 与 AES-GCM-128 密钥 16 字节。打开后发布帧带以太网扩展，`decode`/`apply` 校验 MAC，并核对 timeOfCurrentKey / timeOfNextKey 与重放窗口。`IEC_SEC_AES_GCM_128` 同时加密 APDU，解开后再解析。未设置时无签名帧行为不变。本端已开密钥时，`apply` 拒绝无签名帧。SCL McSecurity 或 GOOSESecurity 要求签名/加密时，须先调用本接口。
 
 ```c
 int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
@@ -408,6 +408,28 @@ int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n
 | `model` | 入 | `IecModel *` | 模型句柄。 |
 | `alg` | 入 | `int` | `IEC_SEC_HMAC_SHA256_128`、`IEC_SEC_HMAC_SHA256`、`IEC_SEC_AES_GMAC_128`、`IEC_SEC_AES_GCM_128`；0 关闭。 |
 | `key` | 入 | `const uint8_t *` | 密钥。关闭时可空。 |
+| `key_n` | 入 | `size_t` | 密钥长度。 |
+| `key_id` | 入 | `uint32_t` | 密钥编号，不能是 0。 |
+
+**返回：** IEC_OK(0) 成功；参数不对 `IEC_ERR_ARG`；槽位满 `IEC_ERR_NOMEM`。
+
+</details>
+
+<a id="fn-iec_goose_set_sec_next"></a>
+<details>
+<summary><code>iec_goose_set_sec_next</code> — 登记 GOOSE 62351-6 下一把密钥；alg 为 0 清除</summary>
+
+登记 GOOSE 62351-6 下一把密钥。参数与 `iec_goose_set_sec` 相同。`alg` 为 0 清除下一把。当前密钥仍由 `iec_goose_set_sec` 替换。登记后发布写入 `timeOfNextKey`；`decode`/`apply` 接受当前或下一把 KeyID。
+
+```c
+int iec_goose_set_sec_next(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `model` | 入 | `IecModel *` | 模型句柄。 |
+| `alg` | 入 | `int` | `IEC_SEC_*`；0 清除下一把。 |
+| `key` | 入 | `const uint8_t *` | 密钥。清除时可空。 |
 | `key_n` | 入 | `size_t` | 密钥长度。 |
 | `key_id` | 入 | `uint32_t` | 密钥编号，不能是 0。 |
 
@@ -531,7 +553,7 @@ int iec_goose_alldata(const uint8_t *frame, size_t len, uint8_t *dst, size_t cap
 <details>
 <summary><code>iec_goose_apply</code> — 按 goID 把 GOOSE allData 写入模型数据集和 ExtRef</summary>
 
-按 goID 把 GOOSE allData 写入模型数据集和 ExtRef。DatSet 和 goID 不能空。必选字段与 decode 同一套，同一字段只能出现一次。写了 ClientServices 且没开 goose 时返回 `IEC_ERR_STATE`。
+按 goID 把 GOOSE allData 写入模型数据集和 ExtRef。对上本地数据集时按成员顺序写入；正在发布的 GoCB 不覆盖本装置过程值。ExtRef 用已装入的 doName/daName 对数据集成员，没有这两项时仍按出现顺序配对。DatSet 和 goID 不能空。必选字段与 decode 同一套，同一字段只能出现一次。写了 ClientServices 且没开 goose 时返回 `IEC_ERR_STATE`。
 
 ```c
 int iec_goose_apply(IecModel *model, const uint8_t *frame, size_t len);
@@ -784,6 +806,28 @@ int iec_sv_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, u
 | `model` | 入 | `IecModel *` | 模型句柄。 |
 | `alg` | 入 | `int` | `IEC_SEC_*`；0 关闭。 |
 | `key` | 入 | `const uint8_t *` | 密钥。关闭时可空。 |
+| `key_n` | 入 | `size_t` | 密钥长度。 |
+| `key_id` | 入 | `uint32_t` | 密钥编号，不能是 0。 |
+
+**返回：** IEC_OK(0) 成功；参数不对 `IEC_ERR_ARG`；槽位满 `IEC_ERR_NOMEM`。
+
+</details>
+
+<a id="fn-iec_sv_set_sec_next"></a>
+<details>
+<summary><code>iec_sv_set_sec_next</code> — 登记采样值 62351-6 下一把密钥；参数与 iec_sv_set_sec 相同</summary>
+
+登记采样值 62351-6 下一把密钥。参数与 `iec_sv_set_sec` 相同。`alg` 为 0 清除下一把。
+
+```c
+int iec_sv_set_sec_next(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `model` | 入 | `IecModel *` | 模型句柄。 |
+| `alg` | 入 | `int` | `IEC_SEC_*`；0 清除下一把。 |
+| `key` | 入 | `const uint8_t *` | 密钥。清除时可空。 |
 | `key_n` | 入 | `size_t` | 密钥长度。 |
 | `key_id` | 入 | `uint32_t` | 密钥编号，不能是 0。 |
 
@@ -1230,7 +1274,7 @@ int iec_sv_gmid(const IecModel *model, int index, uint8_t gm_id[8]);
 <details>
 <summary><code>iec_sv_decode</code> — 解开采样值以太网帧：采样标识、采样计数、采样内容</summary>
 
-解开采样值以太网帧：采样标识、采样计数、采样内容。半截或不认识的标签时失败。必须带 noASDU、svID、smpCnt、confRev、seqData。若帧带 62351-6 以太网扩展，须用已登记密钥验过 MAC，否则失败。加密帧先解开 APDU 再解析；此时 `sample` 指向本线程内部缓冲，下次本线程采样值解码前有效。svID 不能空；DatSet 若出现也不能空。二者只能是 ISO 646 可打印字符。同一字段只能出现一次。
+解开采样值以太网帧：采样标识、采样计数、采样内容。半截或不认识的标签时失败。必须带 noASDU、svID、smpCnt、confRev、smpSynch、seqData。若帧带 62351-6 以太网扩展，须用已登记密钥验过 MAC，否则失败。加密帧先解开 APDU 再解析；此时 `sample` 指向本线程内部缓冲，下次本线程采样值解码前有效。svID 不能空；DatSet 若出现也不能空。二者只能是 ISO 646 可打印字符。同一字段只能出现一次。
 
 ```c
 int iec_sv_decode(const uint8_t *frame, size_t len, char *svid, size_t svid_cap, uint16_t *smp_cnt, const uint8_t **sample, size_t *sample_len);

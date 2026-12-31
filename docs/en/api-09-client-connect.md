@@ -407,3 +407,39 @@ const char *iec_client_last_error(const IecClient *client);
 **Return:** Last error text; empty string when there is no error. Do not free.
 
 </details>
+
+<a id="fn-iec_client_set_nonblock"></a>
+<details>
+<summary><code>iec_client_set_nonblock</code> — Client sockets receive without blocking; default off</summary>
+
+If `on` is non-zero, TPKT is received without blocking and a partial frame is kept for the next `iec_client_poll`. The default is 0, which still blocks until a full TPKT arrives. If non-blocking is set before connect, TLS handshake and COTP/MMS association also receive without blocking and wait up to the connect timeout_ms. Default association still blocks. In non-blocking mode, use `post_read` / `post_write` / `wait_mms` for confirmed reads and writes.
+
+```c
+int iec_client_set_nonblock(IecClient *client, int on);
+```
+
+</details>
+
+<a id="fn-iec_client_nonblock"></a>
+<details>
+<summary><code>iec_client_nonblock</code> — Whether the client receives without blocking</summary>
+
+Whether the client receives without blocking. A NULL handle returns 0.
+
+```c
+int iec_client_nonblock(const IecClient *client);
+```
+
+</details>
+
+<a id="fn-iec_client_poll"></a>
+<details>
+<summary><code>iec_client_poll</code> — Scan the socket once in non-blocking mode</summary>
+
+In non-blocking mode, scan the socket once: InformationReport PDUs go to the report queue, and a confirmed PDU is held for `wait_mms`. `timeout_ms` of 0 scans once. In the default blocking mode, poll does not receive, so it does not steal confirmed reads or writes.
+
+```c
+int iec_client_poll(IecClient *client, int timeout_ms);
+```
+
+</details>

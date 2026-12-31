@@ -1,6 +1,6 @@
 #pragma once
 
-/* C++ 调用层。只负责创建和释放句柄，协议实现仍在 C 库。
+/* C++ 调用层。Model / Server / Client 覆盖装载、监听、关联和常用读写；协议实现仍在 C 库。
    Windows、Linux（含麒麟、统信、openEuler）和 ARM 都链接同一套 libiec61850。 */
 
 #include "iec61850/iec61850.h"
@@ -170,6 +170,14 @@ class Model {
   int logStatus(const char *name, uint32_t *entries) const { return iec_log_status(m_, name, entries); }
   /* 按 ref（domain/LN.DO.DA）查找节点。 */
   IecNode *find(const char *ref) { return iec_model_find(m_, ref); }
+  /* 模型里报告控制块实例个数。 */
+  int reportCount() const { return iec_report_count(m_); }
+  /* 第 index 个报告实例的 RptID。 */
+  const char *reportId(int index) const { return iec_report_id(m_, index); }
+  /* 模型里 GOOSE 控制块个数。 */
+  int gooseCount() const { return iec_goose_count(m_); }
+  /* 模型里采样值控制块个数。 */
+  int svCount() const { return iec_sv_count(m_); }
   /* 按 MMS 对象名 LN$FC$DO$DA 查找。fc 可空。 */
   int lookupMms(const char *domain, const char *item, IecNode **out, char *fc, size_t fc_cap) {
     return iec_model_lookup_mms(m_, domain, item, out, fc, fc_cap);
@@ -311,6 +319,14 @@ class Model {
   /* 读文件长度和 lastModified。 */
   /* 装置侧 ObtainFile。源必须已在本进程。 */
   int fileObtain(const char *source, const char *dest) { return iec_file_obtain(m_, source, dest); }
+  /* FileRead 一块上限。n 为 0 恢复 4096。 */
+  int setFileChunk(size_t n) { return iec_model_set_file_chunk(m_, n); }
+  /* 当前 FileRead 块长。 */
+  size_t fileChunk() const { return iec_model_file_chunk(m_); }
+  /* ObtainFile 忙时排队。缺省关闭。 */
+  int setObtainQueue(int on) { return iec_model_set_obtain_queue(m_, on); }
+  /* ObtainFile 排队是否打开。 */
+  int obtainQueue() const { return iec_model_obtain_queue(m_); }
   int fileAttr(const char *name, uint32_t *size, uint32_t *mtime) const {
     return iec_file_attr(m_, name, size, mtime);
   }
@@ -393,10 +409,34 @@ class Server {
   uint16_t port() const { return iec_server_port(s_); }
   /* 在调用线程处理一次套接字事件。 */
   int poll(int timeout_ms) { return iec_server_poll(s_, timeout_ms); }
+  /* 非阻塞收包。缺省关闭，仍阻塞收满 TPKT。 */
+  int setNonblock(int on) { return iec_server_set_nonblock(s_, on); }
+  /* 是否非阻塞收包。 */
+  int nonblock() const { return iec_server_nonblock(s_); }
+  /* 当前已关联连接数。 */
+  int connCount() const { return iec_server_conn_count(s_); }
+  /* 最大连接数。 */
+  int setMaxConn(int n) { return iec_server_set_max_conn(s_, n); }
+  /* 服务端主动 Abort。conn_id 为 0 表示全部已关联连接。 */
+  int abort(uint32_t conn_id) { return iec_server_abort(s_, conn_id); }
   /* 请求停止 poll 循环。 */
   void requestStop() { iec_server_request_stop(s_); }
   /* 服务端是否仍在运行。 */
   int running() const { return iec_server_running(s_); }
+  /* 关联口令。 */
+  int setPassword(const char *password) { return iec_server_set_password(s_, password); }
+  /* 8-1 OSI 选择子。 */
+  int setOsi(const char *tsel, const char *ssel, const char *psel, const char *ap_title, int ae_qual) {
+    return iec_server_set_osi(s_, tsel, ssel, psel, ap_title, ae_qual);
+  }
+  /* 服务端 TLS 证书。 */
+  int setTls(const char *cert_file, const char *key_file) { return iec_server_set_tls(s_, cert_file, key_file); }
+  /* TLS 信任锚。 */
+  int setTlsCa(const char *ca_file) { return iec_server_set_tls_ca(s_, ca_file); }
+  /* IEC 62351-4 服务端 ACSE 证书。 */
+  int setAcseCert(const char *cert_file, const char *key_file, const char *ca_file) {
+    return iec_server_set_acse_cert(s_, cert_file, key_file, ca_file);
+  }
 
  private:
   IecServer *s_;
@@ -414,6 +454,18 @@ class Client {
 
   /* 取出 C 客户端句柄。 */
   IecClient *get() const { return c_; }
+  /* 把认证口令写入关联请求。 */
+  int setPassword(const char *password) { return iec_client_set_password(c_, password); }
+  /* 8-1 OSI 选择子。 */
+  int setOsi(const char *tsel, const char *ssel, const char *psel, const char *ap_title, int ae_qual) {
+    return iec_client_set_osi(c_, tsel, ssel, psel, ap_title, ae_qual);
+  }
+  /* 客户端证书。随后 connectTls 送给对端。 */
+  int setTls(const char *cert_file, const char *key_file) { return iec_client_set_tls(c_, cert_file, key_file); }
+  /* IEC 62351-4 客户端 ACSE 证书。 */
+  int setAcseCert(const char *cert_file, const char *key_file, const char *ca_file) {
+    return iec_client_set_acse_cert(c_, cert_file, key_file, ca_file);
+  }
   /* 用短名指定对端装置 61850 版本档，不向下兼容整栈。 */
   int setEditionName(const char *name) { return iec_client_set_edition_name(c_, name); }
   /* 读客户端当前对端版本档短名。 */
@@ -424,8 +476,26 @@ class Client {
   int connect(const char *host, uint16_t port, int timeout_ms) {
     return iec_client_connect(c_, host, port, timeout_ms);
   }
+  /* 先 TLS 再 COTP/MMS。ca_file 为空则走系统信任库。 */
+  int connectTls(const char *host, uint16_t port, int timeout_ms, const char *ca_file) {
+    return iec_client_connect_tls(c_, host, port, timeout_ms, ca_file);
+  }
   /* 关闭连接，不释放客户端对象。 */
   void close() { iec_client_close(c_); }
+  /* 发出读请求但不收响应。 */
+  int postRead(const char *domain, const char *item) { return iec_client_post_read(c_, domain, item); }
+  /* 发出写请求但不收响应。val 是一条 MMS Data。 */
+  int postWrite(const char *domain, const char *item, const uint8_t *val, size_t n) {
+    return iec_client_post_write(c_, domain, item, val, n);
+  }
+  /* 收取一条 MMS PDU。 */
+  int waitMms(uint8_t *resp, size_t cap, size_t *out_len) { return iec_client_wait_mms(c_, resp, cap, out_len); }
+  /* 打开或关闭非阻塞收包。缺省关闭。 */
+  int setNonblock(int on) { return iec_client_set_nonblock(c_, on); }
+  /* 是否按非阻塞收包。 */
+  int nonblock() const { return iec_client_nonblock(c_); }
+  /* 非阻塞时扫一次套接字。 */
+  int poll(int timeout_ms) { return iec_client_poll(c_, timeout_ms); }
   /* 读 MMS 布尔叶子。item 如 GGIO1$ST$Ind1$stVal。 */
   int readBool(const char *domain, const char *item, int *value) {
     return iec_client_read_bool(c_, domain, item, value);
@@ -434,6 +504,36 @@ class Client {
   int writeBool(const char *domain, const char *item, int value) {
     return iec_client_write_bool(c_, domain, item, value);
   }
+  /* 读 MMS 有符号整数叶子。 */
+  int readInt(const char *domain, const char *item, int32_t *value) {
+    return iec_client_read_int(c_, domain, item, value);
+  }
+  /* 写 MMS 有符号整数叶子。 */
+  int writeInt(const char *domain, const char *item, int32_t value) {
+    return iec_client_write_int(c_, domain, item, value);
+  }
+  /* 读 MMS 无符号整数叶子。 */
+  int readUint(const char *domain, const char *item, uint32_t *value) {
+    return iec_client_read_uint(c_, domain, item, value);
+  }
+  /* 写 MMS 无符号整数叶子。 */
+  int writeUint(const char *domain, const char *item, uint32_t value) {
+    return iec_client_write_uint(c_, domain, item, value);
+  }
+  /* 取服务器里的逻辑设备目录。 */
+  int serverDir(char *buf, size_t cap) { return iec_client_server_dir(c_, buf, cap); }
+  /* MMS Identify。 */
+  int identify(char *vendor, size_t vcap, char *model, size_t mcap, char *rev, size_t rcap) {
+    return iec_client_identify(c_, vendor, vcap, model, mcap, rev, rcap);
+  }
+  /* GetFile：连续打开、读、关闭。 */
+  int fileGet(const char *name, uint8_t *dst, size_t cap, size_t *out_len) {
+    return iec_client_file_get(c_, name, dst, cap, out_len);
+  }
+  /* 客户端作为文件服务时的 FileRead 块长。n 为 0 恢复 4096。 */
+  int setFileChunk(size_t n) { return iec_client_set_file_chunk(c_, n); }
+  /* 读客户端作为文件服务时的 FileRead 块长。 */
+  size_t fileChunk() const { return iec_client_file_chunk(c_); }
   /* 读 MMS 浮点叶子。 */
   int readFloat(const char *domain, const char *item, float *value) {
     return iec_client_read_float(c_, domain, item, value);
@@ -467,6 +567,12 @@ class Client {
   int writeUtf8(const char *domain, const char *item, const char *text) {
     return iec_client_write_utf8(c_, domain, item, text);
   }
+  /* 记下可见字符串上限。cap 为 0 清掉，写回按 255。 */
+  int setVisCap(const char *domain, const char *item, int cap) {
+    return iec_client_set_vis_cap(c_, domain, item, cap);
+  }
+  /* 已记下的可见字符串上限。没有则返回 0。 */
+  int visCap(const char *domain, const char *item) { return iec_client_vis_cap(c_, domain, item); }
   /* 读 INT64；较短 INTEGER 会提升成 int64。 */
   int readInt64(const char *domain, const char *item, int64_t *value) {
     return iec_client_read_int64(c_, domain, item, value);

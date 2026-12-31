@@ -607,3 +607,20 @@ int iec_file_name(const IecModel *model, int index, char *name, size_t cap) {
   return IEC_OK;
 }
 
+/* 设置 FileRead 块长。n 为 0 恢复 4096。
+   model 模型句柄；n 字节数。 */
+int iec_model_set_file_chunk(IecModel *model, size_t n) {
+  int rc;
+  if (!model) return IEC_ERR_ARG;
+  iec_model_lock(model);
+  rc = iec_file_chunk_set(model, n);
+  iec_model_unlock(model);
+  return rc;
+}
+
+/* 当前 FileRead 块长。
+   model 模型句柄。 */
+size_t iec_model_file_chunk(const IecModel *model) {
+  return iec_file_chunk_of(model);
+}
+

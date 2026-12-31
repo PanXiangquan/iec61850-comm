@@ -178,6 +178,8 @@ int iec_mms_read_request_alt(IecBuf *b, uint32_t invoke, const char *domain, con
 /* 编码带 AlternateAccess 的写请求。 */
 int iec_mms_write_request_alt(IecBuf *b, uint32_t invoke, const char *domain, const char *item, int index, const char *comp,
                               const uint8_t *val, size_t n);
+/* 编码一条已编好的 MMS Data 写请求。 */
+int iec_mms_write_request(IecBuf *b, uint32_t invoke, const char *domain, const char *item, const uint8_t *val, size_t n);
 /* 写多个变量。 */
 int iec_mms_write_data_n(IecBuf *b, uint32_t invoke, const char *domain, const char *const *items, int nitem,
                          const uint8_t *values, size_t len);
@@ -516,6 +518,8 @@ IecTls *iec_tls_client(IecSock fd, const char *host, const char *ca_file);
 /* 带客户端证书的 TLS 握手。cert/key 可空，空则不送客户端证书。 */
 IecTls *iec_tls_client_cert(IecSock fd, const char *host, const char *ca_file, const char *cert_file,
                             const char *key_file);
+/* 设置随后 TLS 握手的等待毫秒。0 表示按 5000。 */
+void iec_tls_hs_timeout(int timeout_ms);
 /* 服务端 TLS 握手。 */
 IecTls *iec_tls_accept(IecSock fd, const char *cert_file, const char *key_file);
 /* 服务端 TLS。require_peer 非 0 时要客户端证书，并用 ca_file 校验。 */
@@ -523,6 +527,10 @@ IecTls *iec_tls_accept_peer(IecSock fd, const char *cert_file, const char *key_f
                             int require_peer);
 /* 读满 n 字节明文。 */
 int iec_tls_read(IecTls *t, uint8_t *p, size_t n);
+/* TLS 缓冲里是否还有未交出的明文或密文。 */
+int iec_tls_pending(IecTls *t);
+/* 非阻塞读一段明文。got 写出本次字节；暂时无数据返回 1。 */
+int iec_tls_read_some(IecTls *t, uint8_t *p, size_t n, size_t *got);
 /* 写满 n 字节明文。 */
 int iec_tls_write(IecTls *t, const uint8_t *p, size_t n);
 /* TLS 上收一帧 TPKT（版本 3，长度含 4 字节头）。 */
@@ -551,20 +559,77 @@ int iec_acse_check_aarq(void *srv, const uint8_t *user, size_t n);
 int iec_acse_check_aare(void *cli, const uint8_t *user, size_t n);
 void iec_acse_cli_drop(void *cli);
 void iec_acse_srv_drop(void *srv);
+/* 服务端公开接口串行。空句柄无效果。 */
+void iec_srv_lock(void *srv);
+void iec_srv_unlock(void *srv);
 /* 62351-6：GOOSE/SV 扩展。无扩展返回 0；校验失败返回 -1。 */
 int iec_sec_l2_hdr_ok(const uint8_t *frame, size_t len, uint16_t etype);
 int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype);
 int iec_sec_l2_sign(IecModel *model, int is_sv, uint8_t **frame, size_t *n, size_t *cap);
 int iec_sec_l2_on(IecModel *model, int is_sv);
+void iec_l2_need(IecModel *m, int is_sv, int sig, int enc);
+int iec_l2_need_ok(IecModel *m, int is_sv);
 /* 加密帧解密到副本。无加密返回 0 且 *out 为空；成功解密返回 1，*out 由调用方释放。 */
 int iec_sec_l2_plain(const uint8_t *frame, size_t len, uint16_t etype, uint8_t **out, size_t *out_n);
 /* 采样值加密帧解密到线程内缓冲，sample 指针在下次本线程采样值解密前有效。 */
 int iec_sec_l2_sv_view(const uint8_t *frame, size_t len, const uint8_t **use, size_t *use_n);
 void iec_l2_drop(IecModel *m);
+int iec_goose_set_sec_next(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+int iec_sv_set_sec_next(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id);
+/* 订阅侧对端 GOOSE/SV 控制块。不进 IecModel 布局。 */
+typedef struct IecSubMem {
+  char don[65];
+  char dan[65];
+  char fc[4];
+  int kind;
+  int bit_len;
+} IecSubMem;
+typedef struct IecSubCb {
+  int is_sv;
+  char ied[65];
+  char ld[65];
+  char cb[33];
+  char id[IEC_VISID_MAX];
+  uint16_t appid;
+  uint32_t conf_rev;
+  int le92;
+  IecSubMem *mem;
+  int nmem;
+  uint32_t rx_ms;
+  uint32_t rx_tal;
+  uint32_t rx_st;
+  uint32_t rx_sq;
+  uint32_t rx_conf_rev;
+  uint16_t rx_smp;
+  int rx_live;
+  int rx_seen;
+  int rx_sim;
+  int rx_lost;
+} IecSubCb;
+void iec_sub_drop(IecModel *m);
+int iec_sub_add(IecModel *m, const IecSubCb *src);
+IecSubCb *iec_sub_find(IecModel *m, int is_sv, const char *id, uint16_t appid, uint32_t conf_rev);
+IecSubCb *iec_sub_find_cb(IecModel *m, int is_sv, const char *cb, const char *id);
+int iec_sub_mem_hits(const IecExtRef *e, const IecSubMem *mem);
+size_t iec_sub_pack_len(const IecSubMem *mem, int le92);
+void iec_sub_tick(IecModel *m, uint32_t now_ms);
+int iec_sub_watch(IecModel *m, const char *vis, int is_sv, int *live, int *sim, uint32_t *st, uint32_t *conf);
 /* 关联协商的 called outstanding。未登记时按上限返回，便于本机文件拉取测试。 */
 void iec_mms_called_set(uint32_t client_id, uint32_t called);
 void iec_mms_called_drop(uint32_t client_id);
 uint32_t iec_mms_called_get(uint32_t client_id);
+/* ObtainFile 排队旁表。缺省关闭，忙时仍 DENIED。 */
+int iec_model_set_obtain_queue(IecModel *model, int on);
+int iec_model_obtain_queue(const IecModel *model);
+void iec_obtain_q_drop(IecModel *model);
+void iec_obtain_q_drop_client(IecModel *model, uint32_t client_id);
+int iec_obtain_q_push(IecModel *model, uint32_t owner, uint32_t invoke, const char *src, const char *dst);
+int iec_obtain_q_take(IecModel *model, uint32_t *owner, uint32_t *invoke, char *src, char *dst);
+int iec_obtain_flush_one(IecModel *model, uint32_t *owner, IecBuf *resp);
+/* 套接字改非阻塞或恢复阻塞。 */
+int iec_sock_set_nonblock(IecSock fd, int on);
+/* 非阻塞收一段。got 写出本次字节；对端关闭返回 -1；暂时无数据返回 1。 */
+int iec_sock_recv_some(IecSock fd, uint8_t *buf, size_t n, size_t *got);
 /* TCP 连上 host:port。 */
 int iec_sock_connect_host(const char *host, uint16_t port, int timeout_ms, IecSock *out);
 /* 监听 bind_ip:port。 */

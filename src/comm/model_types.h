@@ -355,6 +355,10 @@ IecSvCb *iec_sv_find(IecModel *model, const char *ln, const char *name);
 int iec_mms_take_filename(const uint8_t *p, size_t n, char *dst, size_t cap);
 /* 计算 FileRead 下一块长度，并写出是否还有后续。 */
 size_t iec_file_next_chunk(size_t len, size_t off, int *more);
+size_t iec_file_next_chunk_n(size_t len, size_t off, size_t chunk, int *more);
+size_t iec_file_chunk_of(const IecModel *model);
+int iec_file_chunk_set(IecModel *model, size_t n);
+void iec_file_chunk_drop(IecModel *model);
 /* 编码 FileOpen 正响应。 */
 void iec_mms_file_open_resp(IecBuf *resp, uint32_t invoke, int32_t frsm, size_t file_len);
 /* 编码 FileRead 正响应。 */
@@ -394,6 +398,8 @@ void iec_lock_free(void *lk);
 void iec_lock_enter(void *lk);
 /* 离开递归锁。 */
 void iec_lock_leave(void *lk);
+/* 旁表锁只创建一次，然后进入。slot 指向静态指针。 */
+void iec_lock_slot(void **slot);
 
 /* arena：n 是字节数；s 复制进模型内存。
    model 模型句柄；n 长度或个数。 */

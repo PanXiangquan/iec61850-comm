@@ -616,3 +616,51 @@ int iec_file_obtain(IecModel *model, const char *source, const char *dest);
 ```
 
 </details>
+
+<a id="fn-iec_model_set_file_chunk"></a>
+<details>
+<summary><code>iec_model_set_file_chunk</code> — Set the FileRead chunk limit; 0 restores 4096</summary>
+
+Set this model's FileRead chunk limit. `n` of 0 restores the default 4096. Values above 65000 return `IEC_ERR_ARG`. Until this is called the limit stays 4096, so existing caller buffer sizes stay valid. If a caller buffer is smaller than the peer chunk, the client keeps the remainder for the next FileRead.
+
+```c
+int iec_model_set_file_chunk(IecModel *model, size_t n);
+```
+
+</details>
+
+<a id="fn-iec_model_file_chunk"></a>
+<details>
+<summary><code>iec_model_file_chunk</code> — Current FileRead chunk length</summary>
+
+Current FileRead chunk length. A NULL model returns 4096.
+
+```c
+size_t iec_model_file_chunk(const IecModel *model);
+```
+
+</details>
+
+<a id="fn-iec_model_set_obtain_queue"></a>
+<details>
+<summary><code>iec_model_set_obtain_queue</code> — Whether ObtainFile queues when busy</summary>
+
+If `on` is non-zero, a busy ObtainFile is queued. Only one pull runs at a time. The default is 0, and a busy request still returns `IEC_MMS_FILE_DENIED`. At most 8 extra requests are queued.
+
+```c
+int iec_model_set_obtain_queue(IecModel *model, int on);
+```
+
+</details>
+
+<a id="fn-iec_model_obtain_queue"></a>
+<details>
+<summary><code>iec_model_obtain_queue</code> — Whether ObtainFile queueing is on</summary>
+
+Whether ObtainFile queueing is on. A NULL model returns 0.
+
+```c
+int iec_model_obtain_queue(const IecModel *model);
+```
+
+</details>

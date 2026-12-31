@@ -171,6 +171,43 @@ int iec_client_file_obtain(IecClient *client, const char *source, const char *de
 
 </details>
 
+<a id="fn-iec_client_set_file_chunk"></a>
+<details>
+<summary><code>iec_client_set_file_chunk</code> — 设置客户端作为文件服务时的 FileRead 块长</summary>
+
+设置客户端作为文件服务时的 FileRead 块长。`n` 为 0 恢复 4096。缺省仍是 4096。
+
+```c
+int iec_client_set_file_chunk(IecClient *client, size_t n);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `client` | 入 | `IecClient *` | 客户端句柄。 |
+| `n` | 入 | `size_t` | 一块字节数。0 恢复 4096。 |
+
+**返回：** IEC_OK(0) 成功；负数失败，见 IEC_ERR_*，可用 iec_strerror。
+
+</details>
+
+<a id="fn-iec_client_file_chunk"></a>
+<details>
+<summary><code>iec_client_file_chunk</code> — 读客户端作为文件服务时的 FileRead 块长</summary>
+
+读客户端作为文件服务时的 FileRead 块长。未设置时返回 4096。
+
+```c
+size_t iec_client_file_chunk(const IecClient *client);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `client` | 入 | `const IecClient *` | 客户端句柄。 |
+
+**返回：** 当前块长，单位字节。
+
+</details>
+
 <a id="fn-iec_client_file_add"></a>
 <details>
 <summary><code>iec_client_file_add</code> — 在客户端侧准备文件，供对端来拉</summary>

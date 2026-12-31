@@ -32,6 +32,7 @@ void iec_sv_tick(IecModel *model, uint32_t now_ms) {
     }
     if (s->rx_live && now_ms - s->rx_ms >= wait) s->rx_live = 0;
   }
+  iec_sub_tick(model, now_ms);
   iec_watch_refresh(model);
   iec_model_unlock(model);
 }

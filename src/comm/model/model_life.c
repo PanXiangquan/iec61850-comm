@@ -256,6 +256,8 @@ static void model_free_contents(IecModel *model) {
   free(model->sv_rates);
   model->assoc_ieds = NULL; /* Association 名单在 arena 里，不能 free */
   free(model->obtain_buf);
+  iec_file_chunk_drop(model);
+  iec_obtain_q_drop(model);
   free_blocks(model->block);
 }
 
@@ -295,6 +297,9 @@ void iec_model_reset(IecModel *model) {
   model->lock = lock;
   model_defaults(model);
   iec_l2_drop(model); /* 复位后不再沿用旧的 62351-6 密钥 */
+  iec_sub_drop(model);
+  iec_file_chunk_drop(model);
+  iec_obtain_q_drop(model);
   iec_model_unlock(model);
 }
 
@@ -307,6 +312,9 @@ void iec_model_destroy(IecModel *model) {
   model->lock = NULL;
   model_free_contents(model);
   iec_l2_drop(model);
+  iec_sub_drop(model);
+  iec_file_chunk_drop(model);
+  iec_obtain_q_drop(model);
   iec_lock_leave(lock);
   iec_lock_free(lock);
   free(model);

@@ -23,7 +23,7 @@ This README covers purpose, build, call rules, and which APIs a project actually
 |----------|----------|
 | [Pick APIs by task](#pick-apis-by-task) | Minimum calls for each project role |
 | [Types: errors, enums, structs](docs/en/types.md) | `IEC_*`, `Iec*Info`, and callbacks used in parameter tables |
-| [API index](docs/en/api-index.md) | Find any of the 605 functions by name |
+| [API index](docs/en/api-index.md) | Find any of the 623 functions by name |
 | [1. Library info and time](docs/en/api-01-library.md) | Prototypes, parameters, return values |
 | [2. Model](docs/en/api-02-model.md) | Prototypes, parameters, return values |
 | [3. Data nodes](docs/en/api-03-node.md) | Prototypes, parameters, return values |
@@ -54,7 +54,7 @@ This is **one IEC 61850 communication library** (8-1 MMS + 9-2 GOOSE/SV) for ven
 
 Each application `#include "iec61850.h"` (or uses the C#/Go/Java thin wrapper) and does not encode MMS itself. Product differences live in which LNs and services the SCL enables, not in a separate “protection library” or “PV library”.
 
-There are **605** public APIs. That list is the full manual. One project uses only part of it. Start with [Pick APIs by task](#pick-apis-by-task).
+There are **623** public APIs. That list is the full manual. One project uses only part of it. Start with [Pick APIs by task](#pick-apis-by-task).
 
 **The protocol implementation is C only.** Public header: [`include/iec61850/iec61850.h`](include/iec61850/iec61850.h). C++ / C# / Go / Java load the same shared library. `iec_comm_profiles()` lists the 8-1 profiles this library implements.
 
@@ -141,7 +141,7 @@ These tests cover what this library can check against itself. They are **not** a
 
 ## Call rules
 
-If you do not know which function to call, start with [Pick APIs by task](#pick-apis-by-task). That section lists the minimum set for each project role. You do not need all 605 APIs. After you have a function name, open [API index](docs/en/api-index.md#fn-index) for parameters.
+If you do not know which function to call, start with [Pick APIs by task](#pick-apis-by-task). That section lists the minimum set for each project role. You do not need all 623 APIs. After you have a function name, open [API index](docs/en/api-index.md#fn-index) for parameters.
 
 Every language follows these rules:
 
@@ -189,7 +189,7 @@ int main(void) {
 1. `iec_model_create` → `iec_model_load_file` (or `load_memory`)
 2. Change process values with `iec_model_find` / `iec_node_set_*`
 3. `iec_server_create` → `iec_server_listen(ip, port)`
-4. Loop: `iec_server_poll` + `iec_runtime_tick(iec_mono_ms())`
+4. Loop: `iec_server_poll` (it already calls `iec_runtime_tick`). Call `iec_runtime_tick(iec_mono_ms())` separately only when there is no server.
 5. Stop: `iec_server_request_stop` → `destroy`
 
 **Client flow**
@@ -202,11 +202,11 @@ int main(void) {
 
 ## How each language calls the library
 
-Public functions are all in C: every `IEC_API` in [`include/iec61850/iec61850.h`](include/iec61850/iec61850.h) (parameter tables: [API index](docs/en/api-index.md)). C++ / C# / Go / Java **load the same shared library** and do not reimplement MMS. The C#, Go, and Java wrappers already bind all 605 public APIs; call the same `iec_*`. **Do not implement the protocol yourself.**
+Public functions are all in C: every `IEC_API` in [`include/iec61850/iec61850.h`](include/iec61850/iec61850.h) (parameter tables: [API index](docs/en/api-index.md)). C++ / C# / Go / Java **load the same shared library** and do not reimplement MMS. The C#, Go, and Java wrappers already bind all 623 public APIs; call the same `iec_*`. **Do not implement the protocol yourself.**
 
 <h3 id="pick-apis-by-task">Pick APIs by task</h3>
 
-There are **605** public APIs. That list is the full manual. One project usually plays one or two roles and uses a small subset. After you know which functions to call, use [API index](docs/en/api-index.md#fn-index) and the group pages for parameters.
+There are **623** public APIs. That list is the full manual. One project usually plays one or two roles and uses a small subset. After you know which functions to call, use [API index](docs/en/api-index.md#fn-index) and the group pages for parameters.
 
 Model lookup uses dots: `DEMOLD0/GGIO1.Ind1.stVal`. Client MMS uses dollar signs: `GGIO1$ST$Ind1$stVal`. Always check the return value. `iec_strerror` turns it into a short sentence.
 
@@ -239,8 +239,7 @@ iec_node_set_bool(n, 1);                       /* pick set_float / set_int by le
 IecServer *s = iec_server_create(m);
 iec_server_listen(s, "0.0.0.0", 102);
 while (iec_server_running(s)) {
-  iec_server_poll(s, 50);
-  iec_runtime_tick(m, iec_mono_ms());          /* report period, GOOSE retransmission, select timeout */
+  iec_server_poll(s, 50);                      /* already calls iec_runtime_tick */
 }
 iec_server_request_stop(s);
 iec_server_destroy(s);
@@ -317,7 +316,7 @@ These APIs are for tools, self-test, or screens that show SCL details. If the ap
 | I need to… | Call these, in order |
 |------------|----------------------|
 | Load ICD/CID and change analogs/status on the IED | [`iec_model_create`](docs/en/api-02-model.md#fn-iec_model_create) → [`iec_model_load_file`](docs/en/api-02-model.md#fn-iec_model_load_file) → [`iec_model_find`](docs/en/api-02-model.md#fn-iec_model_find) → [`iec_node_set_bool`](docs/en/api-03-node.md#fn-iec_node_set_bool) / [`iec_node_set_float`](docs/en/api-03-node.md#fn-iec_node_set_float) |
-| Serve MMS from the IED | [`iec_server_create`](docs/en/api-08-server.md#fn-iec_server_create) → [`iec_server_listen`](docs/en/api-08-server.md#fn-iec_server_listen) → loop [`iec_server_poll`](docs/en/api-08-server.md#fn-iec_server_poll) + [`iec_runtime_tick`](docs/en/api-08-server.md#fn-iec_runtime_tick) |
+| Serve MMS from the IED | [`iec_server_create`](docs/en/api-08-server.md#fn-iec_server_create) → [`iec_server_listen`](docs/en/api-08-server.md#fn-iec_server_listen) → loop [`iec_server_poll`](docs/en/api-08-server.md#fn-iec_server_poll) (tick is inside poll) |
 | Connect a client to an IED | [`iec_client_create`](docs/en/api-09-client-connect.md#fn-iec_client_create) → [`iec_client_connect`](docs/en/api-09-client-connect.md#fn-iec_client_connect) → [`iec_client_identify`](docs/en/api-11-client-dir.md#fn-iec_client_identify) / [`iec_client_server_dir`](docs/en/api-11-client-dir.md#fn-iec_client_server_dir) |
 | Client read/write one leaf | [`iec_client_read_bool`](docs/en/api-10-client-rw.md#fn-iec_client_read_bool) / [`iec_client_write_float`](docs/en/api-10-client-rw.md#fn-iec_client_write_float), chosen by kind |
 | Control (IED) | [`iec_control_set_handler`](docs/en/api-04-control-sg.md#fn-iec_control_set_handler) → [`iec_control_select`](docs/en/api-04-control-sg.md#fn-iec_control_select) → [`iec_control_operate`](docs/en/api-04-control-sg.md#fn-iec_control_operate) |
@@ -346,8 +345,8 @@ Each language README uses the same C symbols. C has no wrapper; the API is the h
 |----------|----------------------|--------|
 | **C** | [API index](docs/en/api-index.md); example [`examples/demo.c`](examples/demo.c) | `#include "iec61850/iec61850.h"` |
 | **C++** | [`wrappers/cpp/README.en.md`](wrappers/cpp/README.en.md) | [`iec61850.hpp`](wrappers/cpp/iec61850.hpp) |
-| **C#** | [`wrappers/csharp/README.en.md`](wrappers/csharp/README.en.md) | [`Program.cs`](wrappers/csharp/Program.cs) |
-| **Go** | [`wrappers/go/README.en.md`](wrappers/go/README.en.md) | [`iec61850.go`](wrappers/go/iec61850.go) |
+| **C#** | [`wrappers/csharp/README.en.md`](wrappers/csharp/README.en.md) | [`Program.cs`](wrappers/csharp/Program.cs), [`Client.cs`](wrappers/csharp/Client.cs), [`Server.cs`](wrappers/csharp/Server.cs) |
+| **Go** | [`wrappers/go/README.en.md`](wrappers/go/README.en.md) | [`iec61850.go`](wrappers/go/iec61850.go), [`client.go`](wrappers/go/client.go), [`server.go`](wrappers/go/server.go) |
 | **Java** | [`wrappers/java/README.en.md`](wrappers/java/README.en.md) | [`src/iec61850`](wrappers/java/src/iec61850) |
 
 Shortest C path: `iec_model_create` → `iec_model_load_file` → `iec_model_find` → `iec_node_set_*`; server then `iec_server_create` / `listen` / `poll`; client `iec_client_create` / `connect` / `read_bool`. On failure, call `iec_strerror`.

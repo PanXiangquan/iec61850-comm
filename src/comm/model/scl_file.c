@@ -217,6 +217,7 @@ int iec_model_load_memory_ied(IecModel *model, const char *xml, size_t len, cons
     { iec_model_unlock(model); return IEC_FAIL(IEC_ERR_PARSE, "root is not SCL"); }
   }
   rc = load_tree(model, scl, ied, ap);
+  if (rc == IEC_OK) rc = bind_sub_refs(model, scl); /* 对端 ExtRef 的 APPID/confRev 和数据集 */
   xml_free(root);
   if (rc != IEC_OK) {
     iec_model_reset(model); /* 失败不留半棵树 */

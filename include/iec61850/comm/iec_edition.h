@@ -8,7 +8,7 @@
    Ed1      IEC 61850-6:2003                URCB.Resv；无 Owner、无 ResvTms、无服务跟踪
    Ed2      IEC 61850-6:2007B（2009）       BRCB.ResvTms、Owner、GoCB.NdsCom、FC=SR、Beh/Mod、SV SmpMod
    Ed2.1    IEC 61850-6:2007B4（2018 AMD1） SGCB.ResvTms、GOOSE/SV INTEGER 定长、SV gmIdentity
-   Ed2.2    IEC 61850-6 AMD2（2024）        通讯行为与 Ed2.1 对齐（本库当前最新档）
+   Ed2.2    IEC 61850-6 AMD2（2024）        SCL 命名空间 2007C5，元素可带 uuid；通讯行为与 Ed2.1 对齐
    0/compat 未指定                          可选属性能读就读，缺了不失败
 
    整套 ACSI/8-1/9-2 不能当向下兼容：Ed2.1 定长 INTEGER、Ed2 仿真位都会让旧对端解不开。
@@ -75,7 +75,7 @@ extern "C" {
 
 /* 短名：Ed1、Ed2、Ed2.1、Ed2.2；未知返回空串。不要释放。 */
 IEC_API const char *iec_edition_name(int edition);
-/* SCL 命名空间标签，如 IEC 61850-6:2007B4。未知返回空串。不要释放。 */
+/* SCL 命名空间标签，如 IEC 61850-6:2007B4、Ed2.2 为 IEC 61850-6:2007C5。未知返回空串。不要释放。 */
 IEC_API const char *iec_edition_ns(int edition);
 /* 由短名、数字或 2007B4 这类标签解析。不认识返回 -1。
    接受 Ed1 / 1 / 2003 / Ed2.1 / 2.1 / 2007B4 / compat（compat 为 0）。 */

@@ -151,12 +151,19 @@ final class Native {
     private static final MethodHandle fileDir;
     private static final MethodHandle fileAttr;
     private static final MethodHandle fileObtain;
+    private static final MethodHandle setFileChunk;
+    private static final MethodHandle fileChunk;
+    private static final MethodHandle setObtainQueue;
+    private static final MethodHandle obtainQueue;
     private static final MethodHandle sgcbInfo;
     private static final MethodHandle serverCreate;
     private static final MethodHandle serverDestroy;
     private static final MethodHandle serverListen;
     private static final MethodHandle serverPort;
     private static final MethodHandle serverPoll;
+    private static final MethodHandle serverSetNonblock;
+    private static final MethodHandle serverNonblock;
+    private static final MethodHandle serverAbort;
     private static final MethodHandle serverStop;
     private static final MethodHandle serverRunning;
     private static final MethodHandle clientCreate;
@@ -396,12 +403,14 @@ final class Native {
     private static final MethodHandle reportParse;
     private static final MethodHandle reportInclusion;
     private static final MethodHandle reportReason;
+    private static final MethodHandle reportReasm;
     private static final MethodHandle gooseSetHook;
     private static final MethodHandle gooseTick;
     private static final MethodHandle gooseEnable;
     private static final MethodHandle gooseSubCount;
     private static final MethodHandle gooseSubAt;
     private static final MethodHandle gooseSetSec;
+    private static final MethodHandle gooseSetSecNext;
     private static final MethodHandle gooseDecode;
     private static final MethodHandle gooseAlldata;
     private static final MethodHandle gooseApply;
@@ -415,6 +424,7 @@ final class Native {
     private static final MethodHandle sv92leGet;
     private static final MethodHandle svPublish;
     private static final MethodHandle svSetSec;
+    private static final MethodHandle svSetSecNext;
     private static final MethodHandle svEnable;
     private static final MethodHandle svPhyaddr;
     private static final MethodHandle svSetPhyaddr;
@@ -466,7 +476,11 @@ final class Native {
     private static final MethodHandle clientOutstanding;
     private static final MethodHandle clientLastInvoke;
     private static final MethodHandle clientPostRead;
+    private static final MethodHandle clientPostWrite;
     private static final MethodHandle clientWaitMms;
+    private static final MethodHandle clientSetNonblock;
+    private static final MethodHandle clientNonblock;
+    private static final MethodHandle clientPoll;
     private static final MethodHandle clientCancelInvoke;
     private static final MethodHandle clientReadN;
     private static final MethodHandle clientWriteN;
@@ -503,6 +517,8 @@ final class Native {
     private static final MethodHandle clientWriteBitstrBytes;
     private static final MethodHandle clientReadVis;
     private static final MethodHandle clientWriteVis;
+    private static final MethodHandle clientSetVisCap;
+    private static final MethodHandle clientVisCap;
     private static final MethodHandle clientReadUtf8;
     private static final MethodHandle clientWriteUtf8;
     private static final MethodHandle clientWriteOctets;
@@ -533,6 +549,8 @@ final class Native {
     private static final MethodHandle clientFileAttr;
     private static final MethodHandle clientFileObtain;
     private static final MethodHandle clientFileAdd;
+    private static final MethodHandle clientSetFileChunk;
+    private static final MethodHandle clientFileChunk;
     private static final MethodHandle clientFileGet;
     private static final MethodHandle clientGetRcb;
     private static final MethodHandle clientGetGocb;
@@ -1080,6 +1098,18 @@ final class Native {
         fileObtain = down(linker, "iec_file_obtain",
                 MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class),
                 FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER));
+        setFileChunk = down(linker, "iec_model_set_file_chunk",
+                MethodType.methodType(int.class, MemoryAddress.class, long.class),
+                FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_LONG_LONG));
+        fileChunk = down(linker, "iec_model_file_chunk",
+                MethodType.methodType(long.class, MemoryAddress.class),
+                FunctionDescriptor.of(CLinker.C_LONG_LONG, CLinker.C_POINTER));
+        setObtainQueue = down(linker, "iec_model_set_obtain_queue",
+                MethodType.methodType(int.class, MemoryAddress.class, int.class),
+                FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT));
+        obtainQueue = down(linker, "iec_model_obtain_queue",
+                MethodType.methodType(int.class, MemoryAddress.class),
+                FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER));
         /* 装置侧读定值组控制块当前各属性 */
         sgcbInfo = down(linker, "iec_sgcb_info",
                 MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class),
@@ -1099,6 +1129,15 @@ final class Native {
                 FunctionDescriptor.of(CLinker.C_SHORT, CLinker.C_POINTER));
         /* 在调用线程处理一次套接字事件 */
         serverPoll = down(linker, "iec_server_poll", MethodType.methodType(int.class, MemoryAddress.class, int.class),
+                FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT));
+        serverSetNonblock = down(linker, "iec_server_set_nonblock",
+                MethodType.methodType(int.class, MemoryAddress.class, int.class),
+                FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT));
+        serverNonblock = down(linker, "iec_server_nonblock", MethodType.methodType(int.class, MemoryAddress.class),
+                FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER));
+        /* 服务端主动 Abort；conn_id 为 0 表示全部已关联连接 */
+        serverAbort = down(linker, "iec_server_abort",
+                MethodType.methodType(int.class, MemoryAddress.class, int.class),
                 FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT));
         /* 请求停止 poll 循环 */
         serverStop = down(linker, "iec_server_request_stop", MethodType.methodType(void.class, MemoryAddress.class),
@@ -1595,6 +1634,8 @@ final class Native {
         reportInclusion = down(linker, "iec_report_inclusion", MethodType.methodType(int.class, MemoryAddress.class, long.class, MemoryAddress.class, long.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_POINTER));
         /* 各成员 ReasonCode（IEC_TRG_*）。IecRptPdu.reason 只保留前 64 个成员。 reason 每成员 1 字节；cap 容量；nmem 写出成员数，可空。 */
         reportReason = down(linker, "iec_report_reason", MethodType.methodType(int.class, MemoryAddress.class, long.class, MemoryAddress.class, long.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_POINTER));
+        /* 把分段报告拼进调用方缓冲。第一段前把 acc 清零。 */
+        reportReasm = down(linker, "iec_report_reasm", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, long.class, MemoryAddress.class, MemoryAddress.class, long.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_LONG_LONG));
         /* GOOSE，以太网类型 IEC_ETH_GOOSE（0x88B8）。钩子收到的是完整以太网帧。 */
         gooseSetHook = down(linker, "iec_goose_set_hook", MethodType.methodType(void.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class), FunctionDescriptor.ofVoid(CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER));
         /* 按心跳间隔推进 GOOSE 重传。 */
@@ -1607,6 +1648,8 @@ final class Native {
         gooseSubAt = down(linker, "iec_goose_sub_at", MethodType.methodType(int.class, MemoryAddress.class, int.class, int.class, MemoryAddress.class, long.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT, CLinker.C_INT, CLinker.C_POINTER, CLinker.C_LONG_LONG));
         /* 设置 GOOSE 62351-6 密钥。alg 见 IEC_SEC_*；alg 为 0 关闭。key_id 不能是 0。 打开后发布帧带扩展，decode/apply 校验 MAC。IEC_SEC_AES_GCM_128 同时加密 APDU。 未设置时无签名帧行为不变。 */
         gooseSetSec = down(linker, "iec_goose_set_sec", MethodType.methodType(int.class, MemoryAddress.class, int.class, MemoryAddress.class, long.class, int.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_INT));
+        /* 登记 GOOSE 62351-6 下一把密钥。参数与 iec_goose_set_sec 相同。alg 为 0 清除下一把。 */
+        gooseSetSecNext = down(linker, "iec_goose_set_sec_next", MethodType.methodType(int.class, MemoryAddress.class, int.class, MemoryAddress.class, long.class, int.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_INT));
         /* 解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员。 */
         gooseDecode = down(linker, "iec_goose_decode", MethodType.methodType(int.class, MemoryAddress.class, long.class, MemoryAddress.class, long.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER));
         /* 取出 GOOSE allData（IEC_GOOSE_ALLDATA）。dst/cap 装成员 MMS Data；out_len 写长度，可空。 必选字段和 DatSet/goID 与 iec_goose_decode 同一套。allData 里每个成员必须是一条 MMS Data。 */
@@ -1633,6 +1676,8 @@ final class Native {
         svPublish = down(linker, "iec_sv_publish", MethodType.methodType(int.class, MemoryAddress.class, int.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT));
         /* 设置采样值 62351-6 密钥。参数与 iec_goose_set_sec 相同。 */
         svSetSec = down(linker, "iec_sv_set_sec", MethodType.methodType(int.class, MemoryAddress.class, int.class, MemoryAddress.class, long.class, int.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_INT));
+        /* 登记采样值 62351-6 下一把密钥。参数与 iec_sv_set_sec 相同。alg 为 0 清除下一把。 */
+        svSetSecNext = down(linker, "iec_sv_set_sec_next", MethodType.methodType(int.class, MemoryAddress.class, int.class, MemoryAddress.class, long.class, int.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_INT));
         /* 装置侧打开或关闭采样值发布（与主站写该控制块使能同一套状态）。 */
         svEnable = down(linker, "iec_sv_enable", MethodType.methodType(int.class, MemoryAddress.class, int.class, int.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT, CLinker.C_INT));
         /* 读 SvCB.DstAddress（PHYCOMADDR）。mac 必填；prio/vlan/appid 可空。 */
@@ -1735,8 +1780,13 @@ final class Native {
         clientLastInvoke = down(linker, "iec_client_last_invoke", MethodType.methodType(int.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER));
         /* 发出读请求但不收响应，占用一条 outstanding。 */
         clientPostRead = down(linker, "iec_client_post_read", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER));
-        /* 收取一条 MMS PDU（配合 post_read）。应答必须是 Read 服务，invokeID 对上尚未完成的请求，且只能有一条访问结果。 等待期间对端来拉文件时先回 FileOpen/Read/Close，再继续等这条 Read。 */
+        /* 发出写请求但不收响应，占用一条 outstanding。val 必须刚好是一条 MMS Data。 */
+        clientPostWrite = down(linker, "iec_client_post_write", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, long.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_LONG_LONG));
+        /* 收取一条 MMS PDU（配合 post_read / post_write）。应答必须是 Read 或 Write，invokeID 对上尚未完成的请求。 */
         clientWaitMms = down(linker, "iec_client_wait_mms", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, long.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_POINTER));
+        clientSetNonblock = down(linker, "iec_client_set_nonblock", MethodType.methodType(int.class, MemoryAddress.class, int.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT));
+        clientNonblock = down(linker, "iec_client_nonblock", MethodType.methodType(int.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER));
+        clientPoll = down(linker, "iec_client_poll", MethodType.methodType(int.class, MemoryAddress.class, int.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT));
         /* 取消指定 invoke 的未完成确认请求。已完成或不存在则失败。Cancel-Response / Cancel-Error 必须带回同一 invoke。 */
         clientCancelInvoke = down(linker, "iec_client_cancel_invoke", MethodType.methodType(int.class, MemoryAddress.class, int.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_INT));
         /* 一次读多个 MMS 变量，各成员 Data 依次排在 dst；任一条失败则整次失败。 */
@@ -1809,6 +1859,10 @@ final class Native {
         clientReadVis = down(linker, "iec_client_read_vis", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, long.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_LONG_LONG));
         /* text 须为 ISO 646 可打印字符。 */
         clientWriteVis = down(linker, "iec_client_write_vis", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER));
+        /* 记下可见字符串上限。未 data_def 时写前按这个上限预检。cap 为 0 清掉，写回按 255。 */
+        clientSetVisCap = down(linker, "iec_client_set_vis_cap", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, int.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_INT));
+        /* 已记下的可见字符串上限。没有则返回 0。 */
+        clientVisCap = down(linker, "iec_client_vis_cap", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER));
         /* Unicode255 叶子。读时 VisibleString 会按 UTF-8 文本收下；写时按 MMSString（0x90）编码。 目标缓冲装不下时失败，不截断。内容须为合法 UTF-8 且不能夹 0。 */
         clientReadUtf8 = down(linker, "iec_client_read_utf8", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, long.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_LONG_LONG));
         /* 写 Unicode255，按 MMSString（0x90）编码。 */
@@ -1869,6 +1923,10 @@ final class Native {
         clientFileObtain = down(linker, "iec_client_file_obtain", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER));
         /* 在客户端侧准备文件，供对端来拉。 */
         clientFileAdd = down(linker, "iec_client_file_add", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, long.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_LONG_LONG));
+        /* 客户端作为文件服务时的 FileRead 块长。n 为 0 恢复 4096。 */
+        clientSetFileChunk = down(linker, "iec_client_set_file_chunk", MethodType.methodType(int.class, MemoryAddress.class, long.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_LONG_LONG));
+        /* 读客户端作为文件服务时的 FileRead 块长。 */
+        clientFileChunk = down(linker, "iec_client_file_chunk", MethodType.methodType(long.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_LONG_LONG, CLinker.C_POINTER));
         /* GetFile：连续 FileOpen/FileRead/FileClose，把内容写入 dst。out_len 写长度，可空。 */
         clientFileGet = down(linker, "iec_client_file_get", MethodType.methodType(int.class, MemoryAddress.class, MemoryAddress.class, MemoryAddress.class, long.class, MemoryAddress.class), FunctionDescriptor.of(CLinker.C_INT, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_POINTER, CLinker.C_LONG_LONG, CLinker.C_POINTER));
         /* 读出缓冲或非缓冲报告控制块当前各属性。item 是 LN$BR$实例 或 LN$RP$实例。 */
@@ -2543,6 +2601,38 @@ final class Native {
             MemoryAddress cs = source == null ? MemoryAddress.NULL : CLinker.toCString(source, scope).address();
             MemoryAddress cd = dest == null ? MemoryAddress.NULL : CLinker.toCString(dest, scope).address();
             return (int) fileObtain.invokeExact(model, cs, cd);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    static int setFileChunk(MemoryAddress model, long n) {
+        try {
+            return (int) setFileChunk.invokeExact(model, n);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    static long fileChunk(MemoryAddress model) {
+        try {
+            return (long) fileChunk.invokeExact(model);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    static int setObtainQueue(MemoryAddress model, int on) {
+        try {
+            return (int) setObtainQueue.invokeExact(model, on);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    static int obtainQueue(MemoryAddress model) {
+        try {
+            return (int) obtainQueue.invokeExact(model);
         } catch (Throwable e) {
             throw new IecException(e.getMessage());
         }
@@ -3317,6 +3407,31 @@ final class Native {
         }
     }
 
+    static int serverSetNonblock(MemoryAddress server, int on) {
+        try {
+            return (int) serverSetNonblock.invokeExact(server, on);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    static int serverNonblock(MemoryAddress server) {
+        try {
+            return (int) serverNonblock.invokeExact(server);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 服务端主动 Abort。connId 为 0 表示全部已关联连接。 */
+    static int serverAbort(MemoryAddress server, int connId) {
+        try {
+            return (int) serverAbort.invokeExact(server, connId);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
     /* 请求停止 poll 循环。 */
     static void serverStop(MemoryAddress server) {
         try {
@@ -3358,6 +3473,75 @@ final class Native {
         try (ResourceScope scope = ResourceScope.newConfinedScope()) {
             MemoryAddress chost = CLinker.toCString(host, scope).address();
             return (int) clientConnect.invokeExact(client, chost, port, timeoutMs);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 发出读请求但不收响应。 */
+    static int clientPostRead(MemoryAddress client, String domain, String item) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemoryAddress cdomain = CLinker.toCString(domain, scope).address();
+            MemoryAddress citem = CLinker.toCString(item, scope).address();
+            return (int) clientPostRead.invokeExact(client, cdomain, citem);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 发出写请求但不收响应。val 是一条 MMS Data。 */
+    static int clientPostWrite(MemoryAddress client, String domain, String item, byte[] val) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemoryAddress cdomain = CLinker.toCString(domain, scope).address();
+            MemoryAddress citem = CLinker.toCString(item, scope).address();
+            MemorySegment buf = MemorySegment.allocateNative(val.length, scope);
+            for (int i = 0; i < val.length; i++) {
+                MemoryAccess.setByteAtOffset(buf, i, val[i]);
+            }
+            return (int) clientPostWrite.invokeExact(client, cdomain, citem, buf.address(), (long) val.length);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 收取一条 MMS PDU。 */
+    static byte[] clientWaitMms(MemoryAddress client) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment resp = MemorySegment.allocateNative(65536, scope);
+            MemorySegment outLen = MemorySegment.allocateNative(8, scope);
+            check((int) clientWaitMms.invokeExact(client, resp.address(), 65536L, outLen.address()));
+            int n = (int) MemoryAccess.getLongAtOffset(outLen, 0);
+            byte[] data = new byte[n];
+            for (int i = 0; i < n; i++) {
+                data[i] = MemoryAccess.getByteAtOffset(resp, i);
+            }
+            return data;
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    static int clientSetNonblock(MemoryAddress client, int on) {
+        try {
+            return (int) clientSetNonblock.invokeExact(client, on);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    static int clientNonblock(MemoryAddress client) {
+        try {
+            return (int) clientNonblock.invokeExact(client);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    static int clientPoll(MemoryAddress client, int timeoutMs) {
+        try {
+            return (int) clientPoll.invokeExact(client, timeoutMs);
         } catch (Throwable e) {
             throw new IecException(e.getMessage());
         }
@@ -3445,6 +3629,559 @@ final class Native {
             MemoryAddress cdomain = CLinker.toCString(domain, scope).address();
             MemoryAddress citem = CLinker.toCString(item, scope).address();
             return (int) clientWriteDouble.invokeExact(client, cdomain, citem, value);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 把认证口令写入关联请求。 */
+    static int clientSetPassword(MemoryAddress client, String password) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemoryAddress cp = password == null ? MemoryAddress.NULL : CLinker.toCString(password, scope).address();
+            return (int) clientSetPassword.invokeExact(client, cp);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 8-1 OSI 选择子。 */
+    static int clientSetOsi(MemoryAddress client, String tsel, String ssel, String psel, String apTitle, int aeQual) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientSetOsi.invokeExact(client,
+                    tsel == null ? MemoryAddress.NULL : CLinker.toCString(tsel, scope).address(),
+                    ssel == null ? MemoryAddress.NULL : CLinker.toCString(ssel, scope).address(),
+                    psel == null ? MemoryAddress.NULL : CLinker.toCString(psel, scope).address(),
+                    apTitle == null ? MemoryAddress.NULL : CLinker.toCString(apTitle, scope).address(),
+                    aeQual);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 对端装置的 61850 版本档。 */
+    static int clientSetEdition(MemoryAddress client, int edition) {
+        try {
+            return (int) clientSetEdition.invokeExact(client, edition);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 主站按短名指定对端档。 */
+    static int clientSetEditionName(MemoryAddress client, String name) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemoryAddress cn = name == null ? MemoryAddress.NULL : CLinker.toCString(name, scope).address();
+            return (int) clientSetEditionName.invokeExact(client, cn);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 当前客户端会话的通讯档数值。 */
+    static int clientEdition(MemoryAddress client) {
+        try {
+            return (int) clientEdition.invokeExact(client);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 当前客户端会话的通讯档短名。 */
+    static String clientEditionName(MemoryAddress client) {
+        try {
+            return text((MemoryAddress) clientEditionName.invokeExact(client));
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 客户端证书。随后 connectTls 送给对端。 */
+    static int clientSetTls(MemoryAddress client, String certFile, String keyFile) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientSetTls.invokeExact(client,
+                    certFile == null ? MemoryAddress.NULL : CLinker.toCString(certFile, scope).address(),
+                    keyFile == null ? MemoryAddress.NULL : CLinker.toCString(keyFile, scope).address());
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 先 TLS 再 COTP/MMS。 */
+    static int clientConnectTls(MemoryAddress client, String host, short port, int timeoutMs, String caFile) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientConnectTls.invokeExact(client,
+                    CLinker.toCString(host, scope).address(), port, timeoutMs,
+                    caFile == null ? MemoryAddress.NULL : CLinker.toCString(caFile, scope).address());
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 读 MMS 有符号整数叶子。 */
+    static int clientReadInt(MemoryAddress client, String domain, String item) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment box = MemorySegment.allocateNative(4, scope);
+            check((int) clientReadInt.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), box.address()));
+            return MemoryAccess.getInt(box);
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 写 MMS 有符号整数叶子。 */
+    static int clientWriteInt(MemoryAddress client, String domain, String item, int value) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientWriteInt.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), value);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 读 MMS 无符号整数叶子。 */
+    static int clientReadUint(MemoryAddress client, String domain, String item) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment box = MemorySegment.allocateNative(4, scope);
+            check((int) clientReadUint.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), box.address()));
+            return MemoryAccess.getInt(box);
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 写 MMS 无符号整数叶子。 */
+    static int clientWriteUint(MemoryAddress client, String domain, String item, int value) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientWriteUint.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), value);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 读可见字符串 MMS 对象。 */
+    static String clientReadVis(MemoryAddress client, String domain, String item) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment buf = MemorySegment.allocateNative(256, scope);
+            check((int) clientReadVis.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), buf.address(), 256L));
+            return CLinker.toJavaString(buf.address());
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 写可见字符串 MMS 对象。 */
+    static int clientWriteVis(MemoryAddress client, String domain, String item, String text) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientWriteVis.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), CLinker.toCString(text, scope).address());
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 记下可见字符串上限。cap 为 0 清掉。 */
+    static int clientSetVisCap(MemoryAddress client, String domain, String item, int cap) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientSetVisCap.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), cap);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 已记下的可见字符串上限。没有则返回 0。 */
+    static int clientVisCap(MemoryAddress client, String domain, String item) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientVisCap.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address());
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 读 Unicode255 MMS 对象。 */
+    static String clientReadUtf8(MemoryAddress client, String domain, String item) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment buf = MemorySegment.allocateNative(256, scope);
+            check((int) clientReadUtf8.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), buf.address(), 256L));
+            return CLinker.toJavaString(buf.address());
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 写 Unicode255 MMS 对象。 */
+    static int clientWriteUtf8(MemoryAddress client, String domain, String item, String text) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientWriteUtf8.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), CLinker.toCString(text, scope).address());
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* Select：读 SBO。 */
+    static String clientSelect(MemoryAddress client, String domain, String item) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment buf = MemorySegment.allocateNative(160, scope);
+            check((int) clientSelect.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), buf.address(), 160L));
+            return CLinker.toJavaString(buf.address());
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* SelectWithValue：写 SBOw。 */
+    static int clientSelectWithValue(MemoryAddress client, String domain, String item, int ctlVal, int ctlNum, int test, int check) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientSelectWithValue.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), ctlVal, ctlNum, test, check);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* Operate：写 Oper。 */
+    static int clientOperate(MemoryAddress client, String domain, String item, int ctlVal, int ctlNum, int test, int check) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientOperate.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), ctlVal, ctlNum, test, check);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* Cancel：写 Cancel。 */
+    static int clientControlCancel(MemoryAddress client, String domain, String item, int ctlVal, int ctlNum, int test, int check) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientControlCancel.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), ctlVal, ctlNum, test, check);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 取服务器里的逻辑设备目录。 */
+    static String clientServerDir(MemoryAddress client) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment buf = MemorySegment.allocateNative(4096, scope);
+            check((int) clientServerDir.invokeExact(client, buf.address(), 4096L));
+            return CLinker.toJavaString(buf.address());
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 列出命名变量。 */
+    static String clientNames(MemoryAddress client, String domain) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment buf = MemorySegment.allocateNative(4096, scope);
+            MemoryAddress cd = domain == null ? MemoryAddress.NULL : CLinker.toCString(domain, scope).address();
+            check((int) clientNames.invokeExact(client, cd, buf.address(), 4096L));
+            return CLinker.toJavaString(buf.address());
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* MMS Identify。 */
+    static String clientIdentify(MemoryAddress client) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment vendor = MemorySegment.allocateNative(128, scope);
+            MemorySegment model = MemorySegment.allocateNative(128, scope);
+            MemorySegment rev = MemorySegment.allocateNative(128, scope);
+            check((int) clientIdentify.invokeExact(client, vendor.address(), 128L, model.address(), 128L, rev.address(), 128L));
+            return CLinker.toJavaString(vendor.address()) + "/" + CLinker.toJavaString(model.address()) + "/"
+                    + CLinker.toJavaString(rev.address());
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 读服务器状态，返回 logical。physical 写到调用方不需要时忽略。 */
+    static int clientStatus(MemoryAddress client) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment logical = MemorySegment.allocateNative(4, scope);
+            MemorySegment physical = MemorySegment.allocateNative(4, scope);
+            check((int) clientStatus.invokeExact(client, logical.address(), physical.address()));
+            return MemoryAccess.getInt(logical);
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* GetDataDefinition 种类短名。 */
+    static String clientDataDef(MemoryAddress client, String domain, String item) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment buf = MemorySegment.allocateNative(256, scope);
+            check((int) clientDataDef.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), buf.address(), 256L));
+            return CLinker.toJavaString(buf.address());
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 客户端作为文件服务时的 FileRead 块长。n 为 0 恢复 4096。 */
+    static int clientSetFileChunk(MemoryAddress client, long n) {
+        try {
+            return (int) clientSetFileChunk.invokeExact(client, n);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 读客户端作为文件服务时的 FileRead 块长。 */
+    static long clientFileChunk(MemoryAddress client) {
+        try {
+            return (long) clientFileChunk.invokeExact(client);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 文件目录。 */
+    static String clientFileDir(MemoryAddress client) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment buf = MemorySegment.allocateNative(4096, scope);
+            check((int) clientFileDir.invokeExact(client, buf.address(), 4096L));
+            return CLinker.toJavaString(buf.address());
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* GetFile：连续打开、读、关闭。 */
+    static byte[] clientFileGet(MemoryAddress client, String name, int cap) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment dst = MemorySegment.allocateNative(cap, scope);
+            MemorySegment outLen = MemorySegment.allocateNative(8, scope);
+            check((int) clientFileGet.invokeExact(client, CLinker.toCString(name, scope).address(), dst.address(),
+                    (long) cap, outLen.address()));
+            int n = (int) MemoryAccess.getLongAtOffset(outLen, 0);
+            byte[] data = new byte[n];
+            for (int i = 0; i < n; i++) {
+                data[i] = MemoryAccess.getByteAtOffset(dst, i);
+            }
+            return data;
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 打开或关闭报告/GOOSE/SV/日志控制块。 */
+    static int clientCbEnable(MemoryAddress client, String domain, String item, int enabled) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientCbEnable.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address(), enabled);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 触发一次总召。 */
+    static int clientReportGi(MemoryAddress client, String domain, String item) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) clientReportGi.invokeExact(client, CLinker.toCString(domain, scope).address(),
+                    CLinker.toCString(item, scope).address());
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 当前已关联连接数。 */
+    static int serverConnCount(MemoryAddress server) {
+        try {
+            return (int) serverConnCount.invokeExact(server);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 最大连接数。 */
+    static int serverSetMaxConn(MemoryAddress server, int n) {
+        try {
+            return (int) serverSetMaxConn.invokeExact(server, n);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 关联口令。 */
+    static int serverSetPassword(MemoryAddress server, String password) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemoryAddress cp = password == null ? MemoryAddress.NULL : CLinker.toCString(password, scope).address();
+            return (int) serverSetPassword.invokeExact(server, cp);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 8-1 OSI 选择子。 */
+    static int serverSetOsi(MemoryAddress server, String tsel, String ssel, String psel, String apTitle, int aeQual) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) serverSetOsi.invokeExact(server,
+                    tsel == null ? MemoryAddress.NULL : CLinker.toCString(tsel, scope).address(),
+                    ssel == null ? MemoryAddress.NULL : CLinker.toCString(ssel, scope).address(),
+                    psel == null ? MemoryAddress.NULL : CLinker.toCString(psel, scope).address(),
+                    apTitle == null ? MemoryAddress.NULL : CLinker.toCString(apTitle, scope).address(),
+                    aeQual);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 服务端 TLS 证书。 */
+    static int serverSetTls(MemoryAddress server, String certFile, String keyFile) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) serverSetTls.invokeExact(server,
+                    certFile == null ? MemoryAddress.NULL : CLinker.toCString(certFile, scope).address(),
+                    keyFile == null ? MemoryAddress.NULL : CLinker.toCString(keyFile, scope).address());
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* TLS 信任锚。 */
+    static int serverSetTlsCa(MemoryAddress server, String caFile) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemoryAddress ca = caFile == null ? MemoryAddress.NULL : CLinker.toCString(caFile, scope).address();
+            return (int) serverSetTlsCa.invokeExact(server, ca);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* IEC 62351-4 服务端 ACSE 证书。 */
+    static int serverSetAcseCert(MemoryAddress server, String certFile, String keyFile, String caFile) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) serverSetAcseCert.invokeExact(server,
+                    certFile == null ? MemoryAddress.NULL : CLinker.toCString(certFile, scope).address(),
+                    keyFile == null ? MemoryAddress.NULL : CLinker.toCString(keyFile, scope).address(),
+                    caFile == null ? MemoryAddress.NULL : CLinker.toCString(caFile, scope).address());
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 写有符号整数叶子。 */
+    static int nodeSetInt(MemoryAddress node, int value) {
+        try {
+            return (int) nodeSetInt.invokeExact(node, value);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 读有符号整数叶子。 */
+    static int nodeGetInt(MemoryAddress node) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment box = MemorySegment.allocateNative(4, scope);
+            check((int) nodeGetInt.invokeExact(node, box.address()));
+            return MemoryAccess.getInt(box);
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 写无符号整数叶子。 */
+    static int nodeSetUint(MemoryAddress node, int value) {
+        try {
+            return (int) nodeSetUint.invokeExact(node, value);
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 读无符号整数叶子。 */
+    static int nodeGetUint(MemoryAddress node) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment box = MemorySegment.allocateNative(4, scope);
+            check((int) nodeGetUint.invokeExact(node, box.address()));
+            return MemoryAccess.getInt(box);
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 写可见字符串叶子。 */
+    static int nodeSetVis(MemoryAddress node, String text) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) nodeSetVis.invokeExact(node, CLinker.toCString(text, scope).address());
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 读可见字符串叶子。 */
+    static String nodeVis(MemoryAddress node) {
+        try {
+            return text((MemoryAddress) nodeVis.invokeExact(node));
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 写 Unicode255 叶子。 */
+    static int setUtf8(MemoryAddress node, String text) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            return (int) setUtf8.invokeExact(node, CLinker.toCString(text, scope).address());
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 读 Unicode255 叶子。 */
+    static String getUtf8(MemoryAddress node) {
+        try (ResourceScope scope = ResourceScope.newConfinedScope()) {
+            MemorySegment buf = MemorySegment.allocateNative(256, scope);
+            check((int) getUtf8.invokeExact(node, buf.address(), 256L));
+            return CLinker.toJavaString(buf.address());
+        } catch (IecException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IecException(e.getMessage());
+        }
+    }
+
+    /* 取代布尔过程值。 */
+    static int nodeSubstituteBool(MemoryAddress node, int enabled, int value, short quality) {
+        try {
+            return (int) nodeSubstituteBool.invokeExact(node, enabled, value, quality);
         } catch (Throwable e) {
             throw new IecException(e.getMessage());
         }

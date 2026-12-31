@@ -104,7 +104,8 @@ int iec_report_encode(IecModel *model, int index, uint8_t *dst, size_t cap, size
 
   IecRcb *r;
   IecRptSlot *s;
-  IecBuf b;
+  static _Thread_local IecBuf b; /* 本线程复用报告编码缓冲 */
+  static _Thread_local IecBuf tryb; /* 分段试编码也复用 */
   int i;
   int nmem;
   int seg;
@@ -129,16 +130,18 @@ int iec_report_encode(IecModel *model, int index, uint8_t *dst, size_t cap, size
     int chosen = -1;
     /* 从 from 起尽量多装成员，试编码超过 budget 就停，单个超限的成员仍整段发出。 */
     for (i = from; i < nmem; i++) {
-      IecBuf tryb;
       int over;
       if (!slot_has(s, i)) continue;
-      memset(&tryb, 0, sizeof(tryb));
+      tryb.len = 0;
+      tryb.err = 0;
       if (fill_report(r, s, from, i, 1, 1, &tryb) != 0) {
-        iec_buf_free(&tryb);
+        tryb.len = 0;
+        tryb.err = 0;
         iec_model_unlock(model); return IEC_ERR_ARG;
       }
       over = (int)tryb.len > budget;
-      iec_buf_free(&tryb);
+      tryb.len = 0;
+      tryb.err = 0;
       if (chosen >= 0 && over) break;
       chosen = i;
       if (over) break;
@@ -153,18 +156,22 @@ int iec_report_encode(IecModel *model, int index, uint8_t *dst, size_t cap, size
       }
     }
   }
-  memset(&b, 0, sizeof(b));
+  b.len = 0;
+  b.err = 0;
   if (fill_report(r, s, from, last, more, seg, &b) != 0) {
-    iec_buf_free(&b);
+    b.len = 0;
+    b.err = 0;
     iec_model_unlock(model); return IEC_ERR_ARG;
   }
   if (b.len > cap) {
-    iec_buf_free(&b);
+    b.len = 0;
+    b.err = 0;
     iec_model_unlock(model); return IEC_ERR_ARG;
   }
   memcpy(dst, b.data, b.len);
   if (out_len) *out_len = b.len;
-  iec_buf_free(&b);
+  b.len = 0;
+  b.err = 0;
   if (seg && more) {
     s->seg_at = (uint16_t)(last + 1); /* 下一段从下一个成员继续，SubSeqNum 加一，不弹出缓冲 */
     s->sub_sq++;
@@ -184,27 +191,25 @@ int iec_report_encode(IecModel *model, int index, uint8_t *dst, size_t cap, size
 int iec_report_encode_mms(IecModel *model, int index, uint8_t *dst, size_t cap, size_t *out_len) {
   iec_model_lock(model);
 
-  uint8_t *body;
+  static _Thread_local uint8_t body[IEC_MMS_RX_CAP]; /* 本线程复用，避免每条报告 malloc */
+  static _Thread_local IecBuf b; /* MMS 外壳也复用本线程容量 */
   size_t n = 0;
-  IecBuf b;
   int rc;
-  body = (uint8_t *)malloc(IEC_MMS_RX_CAP);
-  if (!body) { iec_model_unlock(model); return IEC_ERR_NOMEM; }
   rc = iec_report_encode(model, index, body, IEC_MMS_RX_CAP, &n);
   if (rc != IEC_OK) {
-    free(body);
     iec_model_unlock(model); return rc;
   }
-  memset(&b, 0, sizeof(b));
+  b.len = 0;
+  b.err = 0;
   if (iec_mms_report(&b, body, n) != 0 || b.len > cap) {
-    free(body);
-    iec_buf_free(&b);
+    b.len = 0;
+    b.err = 0;
     iec_model_unlock(model); return IEC_ERR_ARG;
   }
   memcpy(dst, b.data, b.len);
   if (out_len) *out_len = b.len;
-  iec_buf_free(&b);
-  free(body);
+  b.len = 0;
+  b.err = 0;
   iec_model_unlock(model); return IEC_OK;
 }
 

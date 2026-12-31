@@ -617,6 +617,22 @@ static class Native
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     public static extern int iec_file_obtain(IntPtr model, string source, string dest);
 
+    /* FileRead 一块上限；n 为 0 恢复 4096 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_model_set_file_chunk(IntPtr model, UIntPtr n);
+
+    /* 当前 FileRead 块长 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern UIntPtr iec_model_file_chunk(IntPtr model);
+
+    /* ObtainFile 忙时排队；缺省关闭 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_model_set_obtain_queue(IntPtr model, int on);
+
+    /* ObtainFile 排队是否打开 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_model_obtain_queue(IntPtr model);
+
     /* 装置侧读定值组控制块当前各属性 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int iec_sgcb_info(IntPtr model, IntPtr info);
@@ -640,6 +656,18 @@ static class Native
     /* 在调用线程处理一次套接字事件 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int iec_server_poll(IntPtr server, int timeoutMs);
+
+    /* 服务端非阻塞收包；缺省关闭 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_server_set_nonblock(IntPtr server, int on);
+
+    /* 服务端是否非阻塞收包 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_server_nonblock(IntPtr server);
+
+    /* 服务端主动 Abort；conn_id 为 0 表示全部已关联连接 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_server_abort(IntPtr server, uint connId);
 
     /* 请求停止 poll 循环 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
@@ -1651,6 +1679,10 @@ static class Native
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int iec_report_reason(IntPtr pdu, UIntPtr len, IntPtr reason, UIntPtr cap, IntPtr nmem);
 
+    /* 把分段报告拼进调用方缓冲。第一段前把 acc 清零。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_report_reasm(IntPtr acc, IntPtr data, UIntPtr cap, IntPtr data_len, IntPtr pdu, UIntPtr len);
+
     /* GOOSE，以太网类型 IEC_ETH_GOOSE（0x88B8）。钩子收到的是完整以太网帧。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern void iec_goose_set_hook(IntPtr model, IntPtr fn, IntPtr user);
@@ -1674,6 +1706,10 @@ static class Native
     /* 设置 GOOSE 62351-6 密钥。alg 见 IEC_SEC_*；alg 为 0 关闭。key_id 不能是 0。 打开后发布帧带扩展，decode/apply 校验 MAC。IEC_SEC_AES_GCM_128 同时加密 APDU。 未设置时无签名帧行为不变。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int iec_goose_set_sec(IntPtr model, int alg, IntPtr key, UIntPtr key_n, uint key_id);
+
+    /* 登记 GOOSE 62351-6 下一把密钥。参数与 iec_goose_set_sec 相同。alg 为 0 清除下一把。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_goose_set_sec_next(IntPtr model, int alg, IntPtr key, UIntPtr key_n, uint key_id);
 
     /* 解开 GOOSE 以太网帧：应用标识、状态序号、重传序号、首个布尔成员。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
@@ -1726,6 +1762,10 @@ static class Native
     /* 设置采样值 62351-6 密钥。参数与 iec_goose_set_sec 相同。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int iec_sv_set_sec(IntPtr model, int alg, IntPtr key, UIntPtr key_n, uint key_id);
+
+    /* 登记采样值 62351-6 下一把密钥。参数与 iec_sv_set_sec 相同。alg 为 0 清除下一把。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_sv_set_sec_next(IntPtr model, int alg, IntPtr key, UIntPtr key_n, uint key_id);
 
     /* 装置侧打开或关闭采样值发布（与主站写该控制块使能同一套状态）。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
@@ -1923,9 +1963,25 @@ static class Native
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     public static extern int iec_client_post_read(IntPtr client, string domain, string item);
 
-    /* 收取一条 MMS PDU（配合 post_read）。应答必须是 Read 服务，invokeID 对上尚未完成的请求，且只能有一条访问结果。 等待期间对端来拉文件时先回 FileOpen/Read/Close，再继续等这条 Read。 */
+    /* 发出写请求但不收响应，占用一条 outstanding。val 必须刚好是一条 MMS Data。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    public static extern int iec_client_post_write(IntPtr client, string domain, string item, IntPtr val, UIntPtr n);
+
+    /* 收取一条 MMS PDU（配合 post_read / post_write）。应答必须是 Read 或 Write，invokeID 对上尚未完成的请求。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int iec_client_wait_mms(IntPtr client, IntPtr resp, UIntPtr cap, IntPtr out_len);
+
+    /* 客户端套接字非阻塞。on 非 0 打开；缺省 0 仍阻塞收满 TPKT。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_client_set_nonblock(IntPtr client, int on);
+
+    /* 客户端是否按非阻塞收包。空句柄返回 0。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_client_nonblock(IntPtr client);
+
+    /* 非阻塞时扫一次套接字。timeout_ms 为 0 只扫一遍。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_client_poll(IntPtr client, int timeout_ms);
 
     /* 取消指定 invoke 的未完成确认请求。已完成或不存在则失败。Cancel-Response / Cancel-Error 必须带回同一 invoke。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
@@ -2030,6 +2086,14 @@ static class Native
     /* text 须为 ISO 646 可打印字符。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     public static extern int iec_client_write_vis(IntPtr client, string domain, string item, string text);
+
+    /* 记下可见字符串上限。未 data_def 时写前按这个上限预检。cap 为 0 清掉，写回按 255。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    public static extern int iec_client_set_vis_cap(IntPtr client, string domain, string item, int cap);
+
+    /* 已记下的可见字符串上限。没有则返回 0。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    public static extern int iec_client_vis_cap(IntPtr client, string domain, string item);
 
     /* 写八位组，用于报告控制块的 EntryID。data/len 是内容。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
@@ -2142,6 +2206,14 @@ static class Native
     /* 在客户端侧准备文件，供对端来拉。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     public static extern int iec_client_file_add(IntPtr client, string name, IntPtr data, UIntPtr len);
+
+    /* 客户端作为文件服务时的 FileRead 块长。n 为 0 恢复 4096。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int iec_client_set_file_chunk(IntPtr client, UIntPtr n);
+
+    /* 读客户端作为文件服务时的 FileRead 块长。 */
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern UIntPtr iec_client_file_chunk(IntPtr client);
 
     /* GetFile：连续 FileOpen/FileRead/FileClose，把内容写入 dst。out_len 写长度，可空。 */
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
@@ -2511,7 +2583,7 @@ static class Native
     public static string Text(IntPtr p) => p == IntPtr.Zero ? "" : Marshal.PtrToStringAnsi(p) ?? "";
 }
 
-sealed class Model : IDisposable
+sealed partial class Model : IDisposable
 {
     IntPtr handle;
     /* 创建空模型。失败抛异常。 */
@@ -2622,6 +2694,14 @@ sealed class Model : IDisposable
     public int ControlModel(string obj, out int ctlModel) => Native.iec_control_model(handle, obj, out ctlModel);
     /* 装置侧 ObtainFile。 */
     public int FileObtain(string source, string dest) => Native.iec_file_obtain(handle, source, dest);
+    /* FileRead 一块上限。n 为 0 恢复 4096。 */
+    public int SetFileChunk(UIntPtr n) => Native.iec_model_set_file_chunk(handle, n);
+    /* 当前 FileRead 块长。 */
+    public UIntPtr FileChunk() => Native.iec_model_file_chunk(handle);
+    /* ObtainFile 忙时排队。缺省关闭。 */
+    public int SetObtainQueue(int on) => Native.iec_model_set_obtain_queue(handle, on);
+    /* ObtainFile 排队是否打开。 */
+    public int ObtainQueue() => Native.iec_model_obtain_queue(handle);
     /* 装置侧 Identify。 */
     public int Identify(StringBuilder vendor, StringBuilder mdl, StringBuilder rev) =>
         Native.iec_model_identify(handle, vendor, (UIntPtr)vendor.Capacity, mdl, (UIntPtr)mdl.Capacity, rev, (UIntPtr)rev.Capacity);

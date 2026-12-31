@@ -20,6 +20,7 @@ int iec_goose_apply(IecModel *model, const uint8_t *frame, size_t len) {
   int got_ref = 0, got_tal = 0, got_ds = 0, got_id = 0, got_t = 0, got_st = 0, got_sq = 0;
   int got_conf = 0, got_nds = 0, got_sim = 0, got_data = 0, got_sec = 0;
   IecGse *gse = NULL;
+  IecSubCb *sub = NULL;
   int i, ei = 0;
   uint8_t *hold = NULL;
   const uint8_t *use = frame;
@@ -42,6 +43,10 @@ int iec_goose_apply(IecModel *model, const uint8_t *frame, size_t len) {
       iec_model_unlock(model);
       return IEC_ERR_PARSE;
     }
+  if (iec_l2_need_ok(model, 0) != IEC_OK) {
+    iec_model_unlock(model);
+    return IEC_ERR_STATE; /* SCL 要求签名/加密，但还没设密钥 */
+  }
   if (iec_sec_l2_on(model, 0) && iec_sec_l2_check(frame, len, IEC_ETH_GOOSE) == 0) {
     iec_model_unlock(model);
     return IEC_ERR_PARSE; /* 本端已开 62351-6 时，无签名帧不收 */
@@ -173,16 +178,54 @@ int iec_goose_apply(IecModel *model, const uint8_t *frame, size_t len) {
     g->rx_seen = 1;
     break;
   }
+  if (!gse) {
+    sub = iec_sub_find(model, 0, goid, appid, conf_rev);
+    if (sub) {
+      if (sub->rx_seen && sub->rx_st == st_num && sub->rx_sq == sq_num) dup = 1;
+      else if (sub->rx_seen) {
+        if (st_num == sub->rx_st) {
+          uint32_t d = sq_num - sub->rx_sq;
+          if (d == 0 || d > 0x80000000u) {
+            rc = IEC_OK;
+            goto done;
+          }
+        } else if (st_num < sub->rx_st) {
+          if (!(st_num == 1 || !sub->rx_live)) {
+            rc = IEC_OK;
+            goto done;
+          }
+        }
+      }
+      sub->rx_ms = model->now_ms;
+      sub->rx_tal = tal;
+      sub->rx_live = 1;
+      sub->rx_sim = (sim_apdu || sim_hdr) ? 1 : 0;
+      sub->rx_st = st_num;
+      sub->rx_sq = sq_num;
+      sub->rx_conf_rev = conf_rev;
+      sub->rx_seen = 1;
+    }
+  }
   if (dup) {
     iec_watch_refresh(model);
     rc = IEC_OK;
     goto done; /* 同一 stNum+sqNum 只刷新存活，不重写 ExtRef */
   }
   if (!ad_src) goto done;
-  ad = (uint8_t *)malloc(an ? an : 1);
-  if (!ad) {
-    rc = IEC_ERR_NOMEM;
-    goto done;
+  {
+    static _Thread_local uint8_t *g_ad;
+    static _Thread_local size_t g_ad_cap;
+    size_t need = an ? an : 1;
+    if (need > g_ad_cap || !g_ad) {
+      uint8_t *p = (uint8_t *)realloc(g_ad, need);
+      if (!p) {
+        rc = IEC_ERR_NOMEM;
+        goto done;
+      }
+      g_ad = p;
+      g_ad_cap = need;
+    }
+    ad = g_ad;
   }
   if (an) memcpy(ad, ad_src, an); /* 只复制本帧已扫到的 allData，不再整帧重解 */
   rd.p = ad;
@@ -191,19 +234,69 @@ int iec_goose_apply(IecModel *model, const uint8_t *frame, size_t len) {
   if (goose_alldata_n(ad, an, &ndata) != 0) goto done;
   if (has_num && ndata != (int)numdat) goto done; /* numDatSetEntries 必须等于 allData 个数 */
   if (gse && gse->ds && ndata != gse->ds->nmem) goto done; /* 对上本地数据集时成员个数必须一致 */
-  while (rd.off < rd.n) {
-    size_t start = rd.off;
-    IecExtRef *e = NULL;
-    if (iec_rd_tlv(&rd, &tag, &val, &n) != 0) goto done; /* allData 半截 TLV 不能当成功 */
-    while (ei < model->nref) {
-      if (ext_match(&model->ext[ei], goid, appid, conf_rev, gse)) {
-        e = &model->ext[ei++];
-        break;
+  if (!gse && sub && sub->nmem && ndata != sub->nmem) goto done; /* 对上对端数据集时成员个数必须一致 */
+  {
+    static _Thread_local size_t *g_starts;
+    static _Thread_local size_t *g_lens;
+    static _Thread_local int g_nmem;
+    size_t *starts = NULL, *lens = NULL;
+    int mi, seq = 0;
+    if (ndata > g_nmem || !g_starts || !g_lens) {
+      size_t *ps = (size_t *)realloc(g_starts, (size_t)(ndata ? ndata : 1) * sizeof(size_t));
+      size_t *pl = (size_t *)realloc(g_lens, (size_t)(ndata ? ndata : 1) * sizeof(size_t));
+      if (!ps || !pl) {
+        if (ps) g_starts = ps;
+        if (pl) g_lens = pl;
+        rc = IEC_ERR_NOMEM;
+        goto done;
       }
-      ei++;
+      g_starts = ps;
+      g_lens = pl;
+      g_nmem = ndata;
     }
-    if (e && e->dst) {
-      if (iec_data_apply(model, e->dst, rd.p + start, rd.off - start) != IEC_OK) {
+    starts = g_starts;
+    lens = g_lens;
+    rd.off = 0;
+    for (mi = 0; mi < ndata; mi++) {
+      starts[mi] = rd.off;
+      if (iec_rd_tlv(&rd, &tag, &val, &n) != 0) {
+        goto done; /* allData 半截 TLV 不能当成功 */
+      }
+      lens[mi] = rd.off - starts[mi];
+    }
+    /* 按 goID 对上的本地数据集：allData 按成员顺序写入。正在发布的 GoCB 不覆盖本装置过程值。 */
+    if (gse && gse->ds && !gse->go_ena) {
+      for (mi = 0; mi < gse->ds->nmem; mi++) {
+        if (!gse->ds->mem[mi]) continue;
+        if (iec_data_apply(model, gse->ds->mem[mi], rd.p + starts[mi], lens[mi]) != IEC_OK) {
+          rc = IEC_ERR;
+          goto done;
+        }
+      }
+    }
+    for (ei = 0; ei < model->nref; ei++) {
+      IecExtRef *e = &model->ext[ei];
+      int hit = -1;
+      if (!ext_match(e, goid, appid, conf_rev, gse, sub ? sub->cb : NULL) || !e->dst) continue;
+      if (gse && gse->ds && (e->don[0] || e->dan[0])) {
+        for (mi = 0; mi < gse->ds->nmem && mi < ndata; mi++) {
+          if (goose_ext_src(e, gse->ds->mem[mi])) {
+            hit = mi;
+            break;
+          }
+        }
+      } else if (!gse && sub && sub->nmem && (e->don[0] || e->dan[0])) {
+        for (mi = 0; mi < sub->nmem && mi < ndata; mi++) {
+          if (iec_sub_mem_hits(e, &sub->mem[mi])) {
+            hit = mi;
+            break;
+          }
+        }
+      } else if (seq < ndata) {
+        hit = seq++; /* 没有 doName/daName 时仍按出现顺序配对 */
+      }
+      if (hit < 0) continue;
+      if (iec_data_apply(model, e->dst, rd.p + starts[hit], lens[hit]) != IEC_OK) {
         rc = IEC_ERR;
         goto done;
       }
@@ -215,7 +308,6 @@ int iec_goose_apply(IecModel *model, const uint8_t *frame, size_t len) {
   iec_watch_refresh(model);
   rc = IEC_OK;
 done:
-  free(ad);
   free(hold);
   iec_model_unlock(model);
   return rc;

@@ -244,6 +244,53 @@ int iec_report_reason(const uint8_t *pdu, size_t len, uint8_t *reason, size_t ca
   return report_parse_ex(pdu, len, NULL, NULL, 0, NULL, NULL, 0, NULL, reason, cap, nmem);
 }
 
+/* 把一段报告拼进调用方缓冲。第一段 acc 须先清零。后续段 RptID 必须相同，SubSeqNum 必须加一。
+   acc/data/cap/data_len 累计结果；pdu/len 本段报文。 */
+int iec_report_reasm(IecRptPdu *acc, uint8_t *data, size_t cap, size_t *data_len, const uint8_t *pdu, size_t len) {
+  IecRptPdu rp;
+  uint8_t *tmp;
+  size_t dn = 0, used;
+  int rc;
+  if (!acc || !data_len || !pdu) return IEC_ERR_ARG;
+  if (cap && !data) return IEC_ERR_ARG;
+  tmp = (uint8_t *)malloc(cap ? cap : 1);
+  if (!tmp) return IEC_ERR_NOMEM;
+  memset(&rp, 0, sizeof(rp));
+  rc = iec_report_parse(pdu, len, &rp, tmp, cap, &dn);
+  if (rc != IEC_OK) {
+    free(tmp);
+    return rc;
+  }
+  used = *data_len;
+  if (!acc->rpt_id[0] && used == 0) {
+    *acc = rp;
+    if (dn) memcpy(data, tmp, dn);
+    *data_len = dn;
+    free(tmp);
+    return IEC_OK;
+  }
+  if (strcmp(acc->rpt_id, rp.rpt_id) != 0) {
+    free(tmp);
+    return IEC_ERR_PARSE;
+  }
+  if (rp.sub_sq != (uint16_t)(acc->sub_sq + 1)) {
+    free(tmp);
+    return IEC_ERR_PARSE;
+  }
+  if (used + dn > cap) {
+    free(tmp);
+    return IEC_ERR_NOMEM;
+  }
+  if (dn) memcpy(data + used, tmp, dn);
+  *data_len = used + dn;
+  acc->sub_sq = rp.sub_sq;
+  acc->more_seg = rp.more_seg;
+  acc->inclusion |= rp.inclusion;
+  if (rp.nmem > acc->nmem) acc->nmem = rp.nmem;
+  free(tmp);
+  return IEC_OK;
+}
+
 /* 取报告实例。空指针或越界返回 NULL。 */
 static IecRcb *rcb_mut(IecModel *model, int index) {
   if (!model || index < 0 || index >= model->nrcb) return NULL;

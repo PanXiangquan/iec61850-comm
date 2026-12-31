@@ -751,6 +751,47 @@ int iec_client_write_vis(IecClient *client, const char *domain, const char *item
 
 </details>
 
+<a id="fn-iec_client_set_vis_cap"></a>
+<details>
+<summary><code>iec_client_set_vis_cap</code> — 记下可见字符串上限，写前按这个上限预检</summary>
+
+记下该叶子的可见字符串上限。未 `data_def` 时写前按这个上限预检。`cap` 为 0 清掉，写回按 255。`cap` 须在 0～255。
+
+```c
+int iec_client_set_vis_cap(IecClient *client, const char *domain, const char *item, int cap);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `client` | 入 | `IecClient *` | 客户端句柄，由 iec_client_create 得到。 |
+| `domain` | 入 | `const char *` | MMS 域名，如 DEMOLD0。 |
+| `item` | 入 | `const char *` | MMS 对象名。 |
+| `cap` | 入 | `int` | 上限，1～255；0 表示清掉。 |
+
+**返回：** IEC_OK(0) 成功；负数失败，见 IEC_ERR_*，可用 iec_strerror。
+
+</details>
+
+<a id="fn-iec_client_vis_cap"></a>
+<details>
+<summary><code>iec_client_vis_cap</code> — 已记下的可见字符串上限</summary>
+
+已记下的可见字符串上限。没有则返回 0，写前仍按 255。
+
+```c
+int iec_client_vis_cap(IecClient *client, const char *domain, const char *item);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `client` | 入 | `IecClient *` | 客户端句柄，由 iec_client_create 得到。 |
+| `domain` | 入 | `const char *` | MMS 域名。 |
+| `item` | 入 | `const char *` | MMS 对象名。 |
+
+**返回：** 上限；没有记录或空句柄返回 0。
+
+</details>
+
 <a id="fn-iec_client_read_utf8"></a>
 <details>
 <summary><code>iec_client_read_utf8</code> — 读 Unicode255；VisibleString 会按 UTF-8 文本收下</summary>

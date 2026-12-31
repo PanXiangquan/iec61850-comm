@@ -7,4 +7,5 @@
 #include "scl_name.c"
 #include "scl_schema.c"
 #include "scl_tree.c"
+#include "scl_sub.c"
 #include "scl_file.c"

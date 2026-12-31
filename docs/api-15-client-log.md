@@ -473,11 +473,25 @@ int iec_client_set_osi(IecClient *client, const char *tsel, const char *ssel, co
 
 </details>
 
+<a id="fn-iec_client_post_write"></a>
+<details>
+<summary><code>iec_client_post_write</code> — 发出写请求但不收响应，占用一条 outstanding。</summary>
+
+发出写请求但不收响应，占用一条 outstanding。`val` 必须刚好是一条 MMS Data。随后用 `iec_client_wait_mms` 取 Write 应答。
+
+```c
+int iec_client_post_write(IecClient *client, const char *domain, const char *item, const uint8_t *val, size_t n);
+```
+
+参数与返回值以原型和头文件注释为准。目录缓冲不够时失败，不截断。
+
+</details>
+
 <a id="fn-iec_client_wait_mms"></a>
 <details>
-<summary><code>iec_client_wait_mms</code> — 收取一条 MMS PDU（配合 post_read）。</summary>
+<summary><code>iec_client_wait_mms</code> — 收取一条 MMS PDU（配合 post_read / post_write）。</summary>
 
-收取一条 MMS PDU（配合 post_read）。应答必须是 Read 服务。等待期间对端来拉文件时先回 FileOpen/Read/Close，再继续等这条 Read。
+收取一条 MMS PDU（配合 post_read / post_write）。应答必须是 Read 或 Write，invokeID 对上尚未完成的请求。等待期间对端来拉文件时先回 FileOpen/Read/Close；夹着的 InformationReport 先入报告队列。非阻塞且尚未收齐时返回 IEC_ERR_TIMEOUT，不消耗 outstanding。
 
 ```c
 int iec_client_wait_mms(IecClient *client, uint8_t *resp, size_t cap, size_t *out_len);

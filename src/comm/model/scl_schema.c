@@ -341,6 +341,7 @@ static int xml_schema_attrs(XmlEl *el) {
   if (!ok) return IEC_ERR_PARSE; /* 未登记的元素名装入失败 */
   for (a = el->attr; a; a = a->next) {
     if (!a->k || xml_ns_attr(a->k)) continue;
+    if (strcmp(a->k, "uuid") == 0) continue; /* Ed2.2：各元素可带 UUID，不参与通讯 */
     if (!xml_name_in(a->k, ok)) return IEC_ERR_PARSE; /* 未知属性装入失败 */
   }
   return IEC_OK;

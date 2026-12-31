@@ -472,11 +472,25 @@ Parameters and return values follow the prototype and the header comments. If th
 
 </details>
 
+<a id="fn-iec_client_post_write"></a>
+<details>
+<summary><code>iec_client_post_write</code> — Send a write request without receiving the response; occupies one outstanding slot.</summary>
+
+Send a write request without receiving the response; occupies one outstanding slot. `val` must be exactly one MMS Data. Then call `iec_client_wait_mms` for the Write response.
+
+```c
+int iec_client_post_write(IecClient *client, const char *domain, const char *item, const uint8_t *val, size_t n);
+```
+
+Parameters and return values follow the prototype and the header comments. If the directory buffer is too small, the call fails and does not truncate.
+
+</details>
+
 <a id="fn-iec_client_wait_mms"></a>
 <details>
-<summary><code>iec_client_wait_mms</code> — Receive one MMS PDU (used with post_read).</summary>
+<summary><code>iec_client_wait_mms</code> — Receive one MMS PDU (used with post_read / post_write).</summary>
 
-Receive one MMS PDU (used with post_read). The response must be a Read service. If the peer pulls a file while waiting, FileOpen/Read/Close is answered first, then waiting for this Read continues.
+Receive one MMS PDU (used with post_read / post_write). The response must be Read or Write, and invokeID must match an unfinished request. If the peer pulls a file while waiting, FileOpen/Read/Close is answered first. An interleaved InformationReport is queued first. If non-blocking receive is incomplete, the call returns IEC_ERR_TIMEOUT and does not consume outstanding.
 
 ```c
 int iec_client_wait_mms(IecClient *client, uint8_t *resp, size_t cap, size_t *out_len);

@@ -437,4 +437,5 @@ void iec_model_assoc_lost(IecModel *model, uint32_t client_id) {
     model->obtain_buf = NULL;
     model->obtain_n = 0;
   }
+  iec_obtain_q_drop_client(model, client_id);
 }

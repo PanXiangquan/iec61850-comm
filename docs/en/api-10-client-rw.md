@@ -750,6 +750,47 @@ int iec_client_write_vis(IecClient *client, const char *domain, const char *item
 
 </details>
 
+<a id="fn-iec_client_set_vis_cap"></a>
+<details>
+<summary><code>iec_client_set_vis_cap</code> — Record a visible-string cap used before write</summary>
+
+Record the visible-string cap for this leaf. Before `data_def`, writes are checked against this cap. `cap` 0 clears the record and writes fall back to 255. `cap` must be 0 to 255.
+
+```c
+int iec_client_set_vis_cap(IecClient *client, const char *domain, const char *item, int cap);
+```
+
+| Parameter | Direction | Type | Description |
+|------|------|------|------|
+| `client` | in | `IecClient *` | Client handle from iec_client_create. |
+| `domain` | in | `const char *` | MMS domain name, for example DEMOLD0. |
+| `item` | in | `const char *` | MMS object name. |
+| `cap` | in | `int` | Cap, 1 to 255; 0 clears the record. |
+
+**Return:** IEC_OK(0) on success; negative on failure. See IEC_ERR_*; use iec_strerror.
+
+</details>
+
+<a id="fn-iec_client_vis_cap"></a>
+<details>
+<summary><code>iec_client_vis_cap</code> — Recorded visible-string cap</summary>
+
+Recorded visible-string cap. Returns 0 if none is stored; writes then still use 255.
+
+```c
+int iec_client_vis_cap(IecClient *client, const char *domain, const char *item);
+```
+
+| Parameter | Direction | Type | Description |
+|------|------|------|------|
+| `client` | in | `IecClient *` | Client handle from iec_client_create. |
+| `domain` | in | `const char *` | MMS domain name. |
+| `item` | in | `const char *` | MMS object name. |
+
+**Return:** The cap; 0 if none is stored or the handle is null.
+
+</details>
+
 <a id="fn-iec_client_read_utf8"></a>
 <details>
 <summary><code>iec_client_read_utf8</code> — Read Unicode255; VisibleString is accepted as UTF-8 text</summary>

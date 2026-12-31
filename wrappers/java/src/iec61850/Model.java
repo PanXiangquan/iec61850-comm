@@ -502,6 +502,26 @@ public final class Model implements AutoCloseable {
         return Native.fileObtain(handle, source, dest);
     }
 
+    /** FileRead 一块上限。n 为 0 恢复 4096。 */
+    public int setFileChunk(long n) {
+        return Native.setFileChunk(handle, n);
+    }
+
+    /** 当前 FileRead 块长。 */
+    public long fileChunk() {
+        return Native.fileChunk(handle);
+    }
+
+    /** ObtainFile 忙时排队。缺省关闭。 */
+    public int setObtainQueue(int on) {
+        return Native.setObtainQueue(handle, on);
+    }
+
+    /** ObtainFile 排队是否打开。 */
+    public int obtainQueue() {
+        return Native.obtainQueue(handle);
+    }
+
     /** 进程内文件目录。 */
     public String fileDir() {
         return Native.fileDir(handle);

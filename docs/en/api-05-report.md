@@ -634,3 +634,26 @@ int iec_report_reason(const uint8_t *pdu, size_t len, uint8_t *reason, size_t ca
 **Returns:** IEC_OK(0) on success; negative on failure, see IEC_ERR_*, use iec_strerror.
 
 </details>
+
+<a id="fn-iec_report_reasm"></a>
+<details>
+<summary><code>iec_report_reasm</code> — Append one report segment into the caller buffer</summary>
+
+Append one report segment into the caller buffer. Zero `acc` before the first segment. Later segments must keep the same RptID, and SubSeqNum must increase by one. The report is complete when `more_seg` is 0. `iec_report_parse` still decodes one segment at a time.
+
+```c
+int iec_report_reasm(IecRptPdu *acc, uint8_t *data, size_t cap, size_t *data_len, const uint8_t *pdu, size_t len);
+```
+
+| Parameter | Direction | Type | Description |
+|-----------|-----------|------|-------------|
+| `acc` | in/out | `IecRptPdu *` | Accumulated report header. Zero before the first segment. |
+| `data` | out | `uint8_t *` | Accumulated member data. |
+| `cap` | in | `size_t` | data capacity. |
+| `data_len` | in/out | `size_t *` | Bytes accumulated so far. 0 before the first segment. |
+| `pdu` | in | `const uint8_t *` | This segment. |
+| `len` | in | `size_t` | Segment byte count. |
+
+**Returns:** IEC_OK(0) on success; negative on failure, see IEC_ERR_*, use iec_strerror.
+
+</details>

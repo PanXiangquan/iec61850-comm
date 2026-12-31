@@ -1,6 +1,8 @@
 /* sec.c：IEC 62351-4 AARQ/AARE 证书交换。 */
 typedef struct IecServer IecServer;
 typedef struct IecClient IecClient;
+void iec_srv_lock(void *srv);
+void iec_srv_unlock(void *srv);
 #define IEC_ACSE_SLOT_MAX 32
 #define IEC_ACSE_SKEW 600
 #define IEC_ACSE_REPLAY 64
@@ -17,15 +19,9 @@ static IecAcseSlot g_acse_cli[IEC_ACSE_SLOT_MAX];
 static IecAcseSlot g_acse_srv[IEC_ACSE_SLOT_MAX];
 static void *g_acse_lock;
 
-static uint8_t g_enc_auth[IEC_SEC_CERT_MAX + 256];
-static size_t g_enc_auth_n;
-static int g_enc_on;
-#ifdef _WIN32
-static DWORD g_enc_tid;
-#else
-#include <pthread.h>
-static pthread_t g_enc_tid;
-#endif
+static _Thread_local uint8_t g_enc_auth[IEC_SEC_CERT_MAX + 256];
+static _Thread_local size_t g_enc_auth_n;
+static _Thread_local int g_enc_on;
 
 typedef struct {
   uint8_t fp[32];
@@ -34,10 +30,7 @@ typedef struct {
 } IecAcseSeen;
 static IecAcseSeen g_seen[IEC_ACSE_REPLAY];
 
-static void acse_lock(void) {
-  if (!g_acse_lock) g_acse_lock = iec_lock_new();
-  iec_lock_enter(g_acse_lock);
-}
+static void acse_lock(void) { iec_lock_slot(&g_acse_lock); }
 static void acse_unlock(void) { iec_lock_leave(g_acse_lock); }
 
 static IecAcseSlot *acse_find(IecAcseSlot *tab, void *who) {
@@ -127,7 +120,11 @@ static int acse_set(IecAcseSlot *tab, void *who, const char *cert, const char *k
 
 /* 设置服务端 ACSE 证书。随后关联校验对端并在 AARE 回证书。 */
 int iec_server_set_acse_cert(IecServer *server, const char *cert_file, const char *key_file, const char *ca_file) {
-  return acse_set(g_acse_srv, server, cert_file, key_file, ca_file, 1);
+  int rc;
+  iec_srv_lock(server);
+  rc = acse_set(g_acse_srv, server, cert_file, key_file, ca_file, 1);
+  iec_srv_unlock(server);
+  return rc;
 }
 /* 设置客户端 ACSE 证书。随后 AARQ 带证书，并校验 AARE。 */
 int iec_client_set_acse_cert(IecClient *client, const char *cert_file, const char *key_file, const char *ca_file) {
@@ -187,11 +184,6 @@ static int acse_prepare(IecAcseSlot *s) {
   }
   if (acse_build_value(&s->cred, g_enc_auth, sizeof(g_enc_auth), &g_enc_auth_n) != 0) return -1;
   g_enc_on = 1;
-#ifdef _WIN32
-  g_enc_tid = GetCurrentThreadId();
-#else
-  g_enc_tid = pthread_self();
-#endif
   return 0;
 }
 
@@ -215,12 +207,7 @@ int iec_acse_prepare_srv(void *srv) {
 }
 
 static int acse_enc_ready(void) {
-  if (!g_enc_on) return 0;
-#ifdef _WIN32
-  return g_enc_tid == GetCurrentThreadId();
-#else
-  return pthread_equal(g_enc_tid, pthread_self());
-#endif
+  return g_enc_on;
 }
 
 /* 若本线程已准备证书认证，写入 sender-acse-requirements、mechanism 和 authentication-value。 */

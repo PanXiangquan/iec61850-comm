@@ -6,7 +6,7 @@
 
 <h3 id="api-8">8. 运行时与 MMS 服务端</h3>
 
-装置对外开 MMS 端口：`iec_server_create` → `listen`，循环 `poll`，并 `iec_runtime_tick` 推进报告/GOOSE 定时。
+装置对外开 MMS 端口：`iec_server_create` → `listen`，循环 `poll`。`iec_server_poll` 内部已调用 `iec_runtime_tick`。
 
 <a id="fn-iec_runtime_tick"></a>
 <details>
@@ -205,7 +205,7 @@ int iec_server_set_acse_cert(IecServer *server, const char *cert_file, const cha
 <details>
 <summary><code>iec_server_poll</code> — 在调用线程处理一次套接字事件；timeout_ms 为 0 只扫一遍</summary>
 
-在调用线程处理一次套接字事件；timeout_ms 为 0 只扫一遍。待发报告编码失败时丢掉该条最旧缓冲，避免 BRCB 卡住，并继续处理后面的控制块。BufTm 未到或内存不够时留下一条，下一轮再试。已关联的连接断开时，停该客户端使能的报告、放开 URCB 和 USVCB 预留、解除选择并清编辑组；BRCB 的 ResvTms 仍保留到到期。该客户端打开的文件句柄一并关掉，未完成的 ObtainFile 拉取也停掉。
+在调用线程处理一次套接字事件；timeout_ms 为 0 只扫一遍。同一服务端句柄上的公开接口内部串行。待发报告编码失败时丢掉该条最旧缓冲，避免 BRCB 卡住，并继续处理后面的控制块。BufTm 未到或内存不够时留下一条，下一轮再试。已关联的连接断开时，停该客户端使能的报告、放开 URCB 和 USVCB 预留、解除选择并清编辑组；BRCB 的 ResvTms 仍保留到到期。该客户端打开的文件句柄一并关掉，未完成的 ObtainFile 拉取也停掉。
 
 ```c
 int iec_server_poll(IecServer *server, int timeout_ms);
@@ -217,6 +217,50 @@ int iec_server_poll(IecServer *server, int timeout_ms);
 | `timeout_ms` | 入 | `int` | 毫秒超时。poll 传 0 只扫一遍；connect 同时用作收发超时。 |
 
 **返回：** IEC_OK(0) 成功；负数失败，见 IEC_ERR_*，可用 iec_strerror。
+
+</details>
+
+<a id="fn-iec_server_set_nonblock"></a>
+<details>
+<summary><code>iec_server_set_nonblock</code> — 服务端套接字非阻塞收包；缺省关闭</summary>
+
+`on` 非 0 时按非阻塞收 TPKT，半截帧留到下一轮 poll。缺省 0，仍阻塞收满 TPKT。TLS 握手仍等到完成，握手后也可非阻塞收包。
+
+```c
+int iec_server_set_nonblock(IecServer *server, int on);
+```
+
+</details>
+
+<a id="fn-iec_server_nonblock"></a>
+<details>
+<summary><code>iec_server_nonblock</code> — 服务端是否按非阻塞收包</summary>
+
+服务端是否按非阻塞收包。空句柄返回 0。
+
+```c
+int iec_server_nonblock(const IecServer *server);
+```
+
+</details>
+
+
+<a id="fn-iec_server_abort"></a>
+<details>
+<summary><code>iec_server_abort</code> — 服务端主动 Abort 已关联连接</summary>
+
+服务端主动向已关联连接发送会话 Abort 并关闭该连接。`conn_id` 为关联回调里的连接号；`0` 表示全部已关联连接。
+
+```c
+int iec_server_abort(IecServer *server, uint32_t conn_id);
+```
+
+| 参数 | 方向 | 类型 | 说明 |
+|------|------|------|------|
+| `server` | 入 | `IecServer *` | 服务端句柄，由 iec_server_create 得到。 |
+| `conn_id` | 入 | `uint32_t` | 连接号。0 表示全部已关联连接。 |
+
+**返回：** IEC_OK(0) 成功；空指针 `IEC_ERR_ARG`；指定连接号不存在 `IEC_ERR_NOT_FOUND`。
 
 </details>
 

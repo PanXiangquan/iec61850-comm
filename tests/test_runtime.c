@@ -116,15 +116,29 @@ static void test_report_segment(const char *path) {
     expect(iec_report_parse(buf, len, &rp, data, sizeof(data), &dn) == IEC_OK, "parse seg0");
     expect((rp.optflds & IEC_RPT_SEGMENT) != 0 && rp.sub_sq == 0 && rp.more_seg, "subseq 0 more");
   }
-  expect(iec_report_buffered_count(m, seg) == 1, "rest stays");
-  expect(iec_report_encode(m, seg, buf, sizeof(buf), &len) == IEC_OK, "second segment");
   {
-    IecRptPdu rp;
-    uint8_t data[256];
-    size_t dn = 0;
-    memset(&rp, 0, sizeof(rp));
-    expect(iec_report_parse(buf, len, &rp, data, sizeof(data), &dn) == IEC_OK, "parse seg1");
-    expect((rp.optflds & IEC_RPT_SEGMENT) != 0 && rp.sub_sq == 1 && !rp.more_seg, "subseq 1 last");
+    IecRptPdu acc;
+    uint8_t all[512];
+    size_t an = 0;
+    uint8_t first[1024];
+    size_t flen = len;
+    memcpy(first, buf, len);
+    memset(&acc, 0, sizeof(acc));
+    expect(iec_report_reasm(&acc, all, sizeof(all), &an, first, flen) == IEC_OK && acc.sub_sq == 0 && acc.more_seg,
+           "reasm seg0");
+    expect(iec_report_buffered_count(m, seg) == 1, "rest stays");
+    expect(iec_report_encode(m, seg, buf, sizeof(buf), &len) == IEC_OK, "second segment");
+    {
+      IecRptPdu rp;
+      uint8_t data[256];
+      size_t dn = 0;
+      memset(&rp, 0, sizeof(rp));
+      expect(iec_report_parse(buf, len, &rp, data, sizeof(data), &dn) == IEC_OK, "parse seg1");
+      expect((rp.optflds & IEC_RPT_SEGMENT) != 0 && rp.sub_sq == 1 && !rp.more_seg, "subseq 1 last");
+    }
+    expect(iec_report_reasm(&acc, all, sizeof(all), &an, buf, len) == IEC_OK && acc.sub_sq == 1 && !acc.more_seg &&
+               an > 0,
+           "reasm seg1");
   }
   expect(iec_report_buffered_count(m, seg) == 0, "entry done");
   expect(iec_report_set_segment_max(m, seg, 0) == IEC_OK, "default segment");
@@ -519,5 +533,102 @@ static void test_auth_unsup(void) {
     iec_model_destroy(m);
   }
 #endif
+}
+
+/* 线上报告用 parse_report 拆开。 */
+static void test_report_parse_wire(const char *path) {
+  IecModel *m = NULL;
+  IecServer *s;
+  IecClient *c;
+  IecRptPdu rp;
+  uint8_t data[512];
+  size_t dn = 0;
+#ifdef _WIN32
+  uintptr_t th = 0;
+#else
+  pthread_t th;
+#endif
+  if (load(path, &m) != IEC_OK) return;
+  s = iec_server_create(m);
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "parse listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "parse thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "parse thread");
+#endif
+  c = iec_client_create();
+  expect(c && iec_client_set_osi(c, NULL, NULL, NULL, "1,3,9999,23", 12) == IEC_OK, "parse osi");
+  expect(c && iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "parse associate");
+  expect(iec_client_write_bool(c, "DEMOLD0", "LLN0$BR$brcb01$RptEna", 1) == IEC_OK, "parse rptena");
+  expect(iec_client_write_bool(c, "DEMOLD0", "GGIO1$ST$Ind1$stVal", 1) == IEC_OK, "parse dchg");
+  memset(&rp, 0, sizeof(rp));
+  expect(iec_client_parse_report(c, &rp, data, sizeof(data), &dn) == IEC_OK, "parse report");
+  expect(rp.rpt_id[0] != 0 && dn > 0, "parse fields");
+  expect(iec_client_write_bool(c, "DEMOLD0", "LLN0$BR$brcb01$RptEna", 0) == IEC_OK, "parse disable");
+  iec_client_destroy(c);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
+}
+
+/* 分段报告走 MMS，客户端再拼接。 */
+static void test_report_seg_wire(const char *path) {
+  IecModel *m = NULL;
+  IecServer *s;
+  IecClient *c;
+  IecRptPdu acc, rp;
+  uint8_t buf[2048], all[1024], data[256];
+  size_t len = 0, an = 0, dn = 0;
+  int i, seg = -1;
+#ifdef _WIN32
+  uintptr_t th = 0;
+#else
+  pthread_t th;
+#endif
+  if (load(path, &m) != IEC_OK) return;
+  for (i = 0; i < iec_report_count(m); i++) {
+    const char *id = iec_report_id(m, i);
+    if (id && strstr(id, "$RP$seg")) seg = i;
+  }
+  expect(seg >= 0, "seg wire report");
+  expect(iec_report_set_segment_max(m, seg, 1) == IEC_OK, "seg wire tiny");
+  s = iec_server_create(m);
+  expect(s && iec_server_listen(s, "127.0.0.1", 0) == IEC_OK, "seg wire listen");
+#ifdef _WIN32
+  th = _beginthreadex(NULL, 0, serve, s, 0, NULL);
+  expect(th != 0, "seg wire thread");
+#else
+  expect(pthread_create(&th, NULL, serve, s) == 0, "seg wire thread");
+#endif
+  c = iec_client_create();
+  expect(c && iec_client_set_osi(c, NULL, NULL, NULL, "1,3,9999,23", 12) == IEC_OK, "seg wire osi");
+  expect(c && iec_client_connect(c, "127.0.0.1", iec_server_port(s), 1000) == IEC_OK, "seg wire associate");
+  expect(iec_client_write_bool(c, "DEMOLD0", "LLN0$RP$seg$RptEna", 1) == IEC_OK, "seg wire rptena");
+  expect(iec_client_report_gi(c, "DEMOLD0", "LLN0$RP$seg") == IEC_OK, "seg wire gi");
+  memset(&acc, 0, sizeof(acc));
+  expect(iec_client_read_report(c, buf, sizeof(buf), &len) == IEC_OK, "seg wire first");
+  expect(iec_report_reasm(&acc, all, sizeof(all), &an, buf, len) == IEC_OK && acc.more_seg, "seg wire reasm0");
+  expect(iec_client_read_report(c, buf, sizeof(buf), &len) == IEC_OK, "seg wire second");
+  memset(&rp, 0, sizeof(rp));
+  expect(iec_report_parse(buf, len, &rp, data, sizeof(data), &dn) == IEC_OK && !rp.more_seg, "seg wire last");
+  expect(iec_report_reasm(&acc, all, sizeof(all), &an, buf, len) == IEC_OK && !acc.more_seg && an > 0, "seg wire reasm1");
+  expect(iec_client_write_bool(c, "DEMOLD0", "LLN0$RP$seg$RptEna", 0) == IEC_OK, "seg wire disable");
+  iec_client_destroy(c);
+  iec_server_request_stop(s);
+#ifdef _WIN32
+  WaitForSingleObject((HANDLE)th, 2000);
+  CloseHandle((HANDLE)th);
+#else
+  pthread_join(th, NULL);
+#endif
+  iec_server_destroy(s);
+  iec_model_destroy(m);
 }
 

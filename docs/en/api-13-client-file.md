@@ -170,6 +170,43 @@ int iec_client_file_obtain(IecClient *client, const char *source, const char *de
 
 </details>
 
+<a id="fn-iec_client_set_file_chunk"></a>
+<details>
+<summary><code>iec_client_set_file_chunk</code> — Set the FileRead chunk size used when this client serves files</summary>
+
+Set the FileRead chunk size used when this client serves files. `n` of 0 restores 4096. The default stays 4096.
+
+```c
+int iec_client_set_file_chunk(IecClient *client, size_t n);
+```
+
+| Parameter | Direction | Type | Description |
+|-----------|-----------|------|-------------|
+| `client` | in | `IecClient *` | Client handle. |
+| `n` | in | `size_t` | Bytes per chunk. 0 restores 4096. |
+
+**Returns:** IEC_OK(0) on success; negative on failure, see IEC_ERR_*, use iec_strerror.
+
+</details>
+
+<a id="fn-iec_client_file_chunk"></a>
+<details>
+<summary><code>iec_client_file_chunk</code> — Read the FileRead chunk size used when this client serves files</summary>
+
+Read the FileRead chunk size used when this client serves files. Returns 4096 when unset.
+
+```c
+size_t iec_client_file_chunk(const IecClient *client);
+```
+
+| Parameter | Direction | Type | Description |
+|-----------|-----------|------|-------------|
+| `client` | in | `const IecClient *` | Client handle. |
+
+**Returns:** Current chunk size in bytes.
+
+</details>
+
 <a id="fn-iec_client_file_add"></a>
 <details>
 <summary><code>iec_client_file_add</code> — Prepare a file on the client side so the peer can pull it</summary>

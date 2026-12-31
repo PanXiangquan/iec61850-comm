@@ -25,6 +25,12 @@
 #include <openssl/x509v3.h>
 #endif
 
+#ifndef _WIN32
+#include <errno.h>
+#include <sys/select.h>
+#include <sys/time.h>
+#endif
+
 struct IecTls {
   IecSock fd; /* 已经完成 TCP 的套接字，TLS 叠在这上面 */
 #ifdef _WIN32
@@ -46,7 +52,13 @@ struct IecTls {
   SSL *ssl;      /* 一条连接 */
   int owned_ctx; /* 非 0 表示 ctx 由本结构分配 */
 #endif
+  int hs_to; /* 握手等待毫秒，0 表示一直等 */
 };
+
+static _Thread_local int g_tls_hs_to = 5000; /* 下一次握手等待毫秒 */
+
+/* 设置随后 TLS 握手的等待毫秒。0 表示按 5000。 */
+void iec_tls_hs_timeout(int timeout_ms) { g_tls_hs_to = timeout_ms > 0 ? timeout_ms : 5000; }
 
 /* 本构建是否能做 TLS 客户端。Windows 为 1；Linux 编译到 OpenSSL 为 1。 */
 IEC_API int iec_tls_supported(void) {
@@ -201,6 +213,39 @@ done:
    fd 套接字；p/n 记录。 */
 static int sock_write(IecSock fd, const uint8_t *p, size_t n) { return iec_sock_write(fd, p, n); }
 
+/* 握手收一段。套接字非阻塞时等到可读或超时。 */
+static int tls_hs_recv(IecTls *t, uint8_t *p, int n) {
+  for (;;) {
+    int r;
+#ifdef _WIN32
+    r = recv((SOCKET)t->fd, (char *)p, n, 0);
+    if (r > 0) return r;
+    if (r == 0) return -1;
+    if (WSAGetLastError() != WSAEWOULDBLOCK) return -1;
+#else
+    r = (int)recv((int)t->fd, p, (size_t)n, 0);
+    if (r > 0) return r;
+    if (r == 0) return -1;
+    if (errno != EAGAIN && errno != EWOULDBLOCK) return -1;
+#endif
+    {
+      fd_set rf;
+      struct timeval tv;
+      int ms = t->hs_to > 0 ? t->hs_to : 5000;
+      FD_ZERO(&rf);
+#ifdef _WIN32
+      FD_SET((SOCKET)t->fd, &rf);
+      if (select(0, &rf, NULL, NULL, (tv.tv_sec = ms / 1000, tv.tv_usec = (ms % 1000) * 1000, &tv)) <= 0) return -1;
+#else
+      FD_SET((int)t->fd, &rf);
+      tv.tv_sec = ms / 1000;
+      tv.tv_usec = (ms % 1000) * 1000;
+      if (select((int)t->fd + 1, &rf, NULL, NULL, &tv) <= 0) return -1;
+#endif
+    }
+  }
+}
+
 /* 客户端 Schannel 握手。证书校验放到握手之后，才能带上 ca_file。
    t 本对象；host 用于 SNI，IPv6 字面量可空处理。 */
 static int hs_client(IecTls *t, const char *host, const char *cert_file, const char *key_file) {
@@ -298,7 +343,7 @@ static int hs_client(IecTls *t, const char *host, const char *cert_file, const c
         free(inbuf);
         return -1;
       }
-      r = recv((SOCKET)t->fd, (char *)inbuf + in_n, (int)(16384 - in_n), 0);
+      r = tls_hs_recv(t, inbuf + in_n, (int)(16384 - in_n));
       if (r <= 0) {
         free(inbuf);
         return -1;
@@ -683,7 +728,7 @@ static int hs_server(IecTls *t, const char *cert_file, const char *key_file, con
       free(inbuf);
       return -1;
     }
-    r = recv((SOCKET)t->fd, (char *)inbuf + in_n, (int)(16384 - in_n), 0);
+    r = tls_hs_recv(t, inbuf + in_n, (int)(16384 - in_n));
     if (r <= 0) {
       free(inbuf);
       return -1;
@@ -779,6 +824,7 @@ IecTls *iec_tls_client_cert(IecSock fd, const char *host, const char *ca_file, c
   t = (IecTls *)calloc(1, sizeof(IecTls));
   if (!t) return NULL;
   t->fd = fd;
+  t->hs_to = g_tls_hs_to;
 #ifdef _WIN32
   if (hs_client(t, host, cert_file, key_file) != 0 || win_verify_peer(t, host, ca_file) != 0) {
     iec_tls_free(t);
@@ -834,7 +880,33 @@ IecTls *iec_tls_client_cert(IecSock fd, const char *host, const char *ca_file, c
       SSL_set1_host(t->ssl, host);
 #endif
   }
-  if (SSL_connect(t->ssl) != 1 || SSL_get_verify_result(t->ssl) != X509_V_OK) {
+  for (;;) {
+    int sr = SSL_connect(t->ssl);
+    if (sr == 1) break;
+    {
+      int se = SSL_get_error(t->ssl, sr);
+      if (se != SSL_ERROR_WANT_READ && se != SSL_ERROR_WANT_WRITE) {
+        iec_tls_free(t);
+        return NULL;
+      }
+    }
+    {
+      fd_set rf, wf;
+      struct timeval tv;
+      int ms = t->hs_to > 0 ? t->hs_to : 5000;
+      FD_ZERO(&rf);
+      FD_ZERO(&wf);
+      FD_SET((int)fd, &rf);
+      FD_SET((int)fd, &wf);
+      tv.tv_sec = ms / 1000;
+      tv.tv_usec = (ms % 1000) * 1000;
+      if (select((int)fd + 1, &rf, &wf, NULL, &tv) <= 0) {
+        iec_tls_free(t);
+        return NULL;
+      }
+    }
+  }
+  if (SSL_get_verify_result(t->ssl) != X509_V_OK) {
     iec_tls_free(t);
     return NULL;
   }
@@ -863,6 +935,7 @@ IecTls *iec_tls_accept_peer(IecSock fd, const char *cert_file, const char *key_f
   t = (IecTls *)calloc(1, sizeof(IecTls));
   if (!t) return NULL;
   t->fd = fd;
+  t->hs_to = g_tls_hs_to;
   if (hs_server(t, cert_file, key_file, ca_file, require_peer) != 0) {
     iec_tls_free(t);
     return NULL;
@@ -875,6 +948,7 @@ IecTls *iec_tls_accept_peer(IecSock fd, const char *cert_file, const char *key_f
   t = (IecTls *)calloc(1, sizeof(IecTls));
   if (!t) return NULL;
   t->fd = fd;
+  t->hs_to = g_tls_hs_to;
   t->ctx = SSL_CTX_new(TLS_server_method());
   t->owned_ctx = 1;
   if (!t->ctx || SSL_CTX_use_certificate_file(t->ctx, cert_file, SSL_FILETYPE_PEM) != 1 ||
@@ -899,7 +973,33 @@ IecTls *iec_tls_accept_peer(IecSock fd, const char *cert_file, const char *key_f
     return NULL;
   }
   SSL_set_fd(t->ssl, (int)fd);
-  if (SSL_accept(t->ssl) != 1 || (require_peer && SSL_get_verify_result(t->ssl) != X509_V_OK)) {
+  for (;;) {
+    int sr = SSL_accept(t->ssl);
+    if (sr == 1) break;
+    {
+      int se = SSL_get_error(t->ssl, sr);
+      if (se != SSL_ERROR_WANT_READ && se != SSL_ERROR_WANT_WRITE) {
+        iec_tls_free(t);
+        return NULL;
+      }
+    }
+    {
+      fd_set rf, wf;
+      struct timeval tv;
+      int ms = t->hs_to > 0 ? t->hs_to : 5000;
+      FD_ZERO(&rf);
+      FD_ZERO(&wf);
+      FD_SET((int)fd, &rf);
+      FD_SET((int)fd, &wf);
+      tv.tv_sec = ms / 1000;
+      tv.tv_usec = (ms % 1000) * 1000;
+      if (select((int)fd + 1, &rf, &wf, NULL, &tv) <= 0) {
+        iec_tls_free(t);
+        return NULL;
+      }
+    }
+  }
+  if (require_peer && SSL_get_verify_result(t->ssl) != X509_V_OK) {
     iec_tls_free(t);
     return NULL;
   }
@@ -911,6 +1011,97 @@ IecTls *iec_tls_accept_peer(IecSock fd, const char *cert_file, const char *key_f
   (void)ca_file;
   (void)require_peer;
   return NULL;
+#endif
+}
+
+/* TLS 明文或未拆完的密文是否还在缓冲里。 */
+int iec_tls_pending(IecTls *t) {
+  if (!t) return 0;
+#ifdef _WIN32
+  return (t->plain_off < t->plain_n) || t->enc_n > 0;
+#elif defined(IEC_HAS_OPENSSL)
+  return t->ssl && SSL_pending(t->ssl) > 0;
+#else
+  return 0;
+#endif
+}
+
+/* 非阻塞读一段明文。got 写出本次字节；暂时无数据返回 1。 */
+int iec_tls_read_some(IecTls *t, uint8_t *p, size_t n, size_t *got) {
+  if (!t || !p || !n || !got) return -1;
+  *got = 0;
+#ifdef _WIN32
+  if (t->plain_off < t->plain_n) {
+    size_t take = t->plain_n - t->plain_off;
+    if (take > n) take = n;
+    memcpy(p, t->plain + t->plain_off, take);
+    t->plain_off += take;
+    *got = take;
+    return 0;
+  }
+  t->plain_off = t->plain_n = 0;
+  for (;;) {
+    SecBuffer bufs[4];
+    SecBufferDesc d;
+    SECURITY_STATUS st;
+    int r;
+    if (t->enc_n >= t->enc_cap) return -1;
+    r = recv((SOCKET)t->fd, (char *)t->enc + t->enc_n, (int)(t->enc_cap - t->enc_n), 0);
+    if (r == 0) return -1;
+    if (r < 0) {
+      if (WSAGetLastError() == WSAEWOULDBLOCK) return 1;
+      return -1;
+    }
+    t->enc_n += (size_t)r;
+    memset(bufs, 0, sizeof(bufs));
+    bufs[0].BufferType = SECBUFFER_DATA;
+    bufs[0].pvBuffer = t->enc;
+    bufs[0].cbBuffer = (ULONG)t->enc_n;
+    bufs[1].BufferType = SECBUFFER_EMPTY;
+    bufs[2].BufferType = SECBUFFER_EMPTY;
+    bufs[3].BufferType = SECBUFFER_EMPTY;
+    d.ulVersion = SECBUFFER_VERSION;
+    d.cBuffers = 4;
+    d.pBuffers = bufs;
+    st = DecryptMessage(&t->ctx, &d, 0, NULL);
+    if (st == SEC_E_INCOMPLETE_MESSAGE) continue;
+    if (st != SEC_E_OK) return -1;
+    {
+      ULONG i;
+      t->enc_n = 0;
+      for (i = 0; i < 4; i++) {
+        if (bufs[i].BufferType == SECBUFFER_DATA && bufs[i].pvBuffer && bufs[i].cbBuffer) {
+          if (bufs[i].cbBuffer > t->sizes.cbMaximumMessage + 16) return -1;
+          memcpy(t->plain, bufs[i].pvBuffer, bufs[i].cbBuffer);
+          t->plain_n = bufs[i].cbBuffer;
+        } else if (bufs[i].BufferType == SECBUFFER_EXTRA && bufs[i].pvBuffer && bufs[i].cbBuffer) {
+          memmove(t->enc, bufs[i].pvBuffer, bufs[i].cbBuffer);
+          t->enc_n = bufs[i].cbBuffer;
+        }
+      }
+    }
+    if (t->plain_n) {
+      size_t take = t->plain_n;
+      if (take > n) take = n;
+      memcpy(p, t->plain, take);
+      t->plain_off = take;
+      *got = take;
+      return 0;
+    }
+  }
+#elif defined(IEC_HAS_OPENSSL)
+  {
+    int r = SSL_read(t->ssl, p, (int)n);
+    if (r > 0) {
+      *got = (size_t)r;
+      return 0;
+    }
+    if (SSL_get_error(t->ssl, r) == SSL_ERROR_WANT_READ || SSL_get_error(t->ssl, r) == SSL_ERROR_WANT_WRITE) return 1;
+    return -1;
+  }
+#else
+  (void)n;
+  return -1;
 #endif
 }
 

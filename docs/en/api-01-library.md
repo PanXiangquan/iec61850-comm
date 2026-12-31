@@ -67,7 +67,7 @@ The same C functions change encoding and optional attributes by communication ed
 | Ed1 | 1 | IEC 61850-6:2003 |
 | Ed2 | 2 | IEC 61850-6:2007B |
 | Ed2.1 | 21 | IEC 61850-6:2007B4 |
-| Ed2.2 | 22 | IEC 61850-6 AMD2 (aligned with 2.1 communication; default) |
+| Ed2.2 | 22 | IEC 61850-6:2007C5 (AMD2; elements may carry uuid; communication aligned with 2.1; default) |
 | compat | 0 | Read optional attributes when present |
 | latest | 22 | Same as Ed2.2 |
 

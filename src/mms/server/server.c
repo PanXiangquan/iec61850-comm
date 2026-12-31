@@ -44,6 +44,12 @@ typedef struct IecConn {
   uint8_t peer_n; /* 对端地址有效长度。 */
   IecPend pend[IEC_MMS_OUTSTANDING_MAX]; /* 排队的确认请求 */
   int np; /* 队列长度 */
+  int nb; /* 非 0 表示本连接非阻塞收包 */
+  uint8_t *rx; /* 非阻塞半截 TPKT */
+  size_t rx_n; /* rx 已收长度 */
+  uint8_t *acc; /* 非阻塞 COTP 分段拼装 */
+  size_t acc_n; /* acc 已拼长度 */
+  int assembling; /* 非 0 表示正在拼 COTP 分段 */
 } IecConn;
 
 struct IecServer {
@@ -64,7 +70,25 @@ struct IecServer {
   char tls_ca[IEC_PATH_MAX]; /* 校验客户端证书的 PEM 信任锚，可空 */
   int tls_require_peer; /* 非 0 表示握手时要客户端证书 */
   char password[IEC_PW_MAX];   /* ACSE 口令，空表示不校验 */
+  int nonblock; /* 非 0 表示明文连接非阻塞收包，缺省 0 */
+  void *lock; /* 同一句柄上的公开接口串行。递归锁，挂钩里再调本库不会自锁 */
 };
+
+/* 进入服务端递归锁。空句柄无效果。 */
+static void srv_lock(IecServer *s) {
+  if (s) iec_lock_enter(s->lock);
+}
+
+/* 离开服务端递归锁。 */
+static void srv_unlock(IecServer *s) {
+  if (s) iec_lock_leave(s->lock);
+}
+
+/* 给 ACSE 等其它编译单元用的服务端加锁。 */
+void iec_srv_lock(void *srv) { srv_lock((IecServer *)srv); }
+
+/* 给 ACSE 等其它编译单元用的服务端解锁。 */
+void iec_srv_unlock(void *srv) { srv_unlock((IecServer *)srv); }
 
 /* 按连接是否加密选择明文或 TLS 发送 TPKT。
    c 连接；payload 帧内用户数据；n 长度。 */
@@ -78,11 +102,96 @@ static int conn_recv(IecConn *c, uint8_t *buf, size_t cap, size_t *n) {
   return iec_tpkt_io_recv(c->fd, c->tls, buf, cap, n);
 }
 
+/* 非阻塞收满一帧 TPKT。未收齐返回 1，失败返回 -1。 */
+static int conn_recv_nb_tpkt(IecConn *c, uint8_t *buf, size_t cap, size_t *n) {
+  size_t got = 0, need;
+  int rc;
+  if (!c->rx) {
+    c->rx = (uint8_t *)malloc(IEC_MMS_RX_CAP);
+    if (!c->rx) return -1;
+  }
+  if (c->rx_n < 4) {
+    if (c->tls) rc = iec_tls_read_some(c->tls, c->rx + c->rx_n, 4 - c->rx_n, &got);
+    else rc = iec_sock_recv_some(c->fd, c->rx + c->rx_n, 4 - c->rx_n, &got);
+    if (rc != 0) return rc;
+    c->rx_n += got;
+    if (c->rx_n < 4) return 1;
+  }
+  if (c->rx[0] != 3 || c->rx[1] != 0) return -1;
+  need = ((size_t)c->rx[2] << 8) | c->rx[3];
+  if (need < 7 || need > cap || need > IEC_MMS_RX_CAP) return -1;
+  if (c->rx_n < need) {
+    if (c->tls) rc = iec_tls_read_some(c->tls, c->rx + c->rx_n, need - c->rx_n, &got);
+    else rc = iec_sock_recv_some(c->fd, c->rx + c->rx_n, need - c->rx_n, &got);
+    if (rc != 0) return rc;
+    c->rx_n += got;
+    if (c->rx_n < need) return 1;
+  }
+  memcpy(buf, c->rx, need);
+  *n = need;
+  c->rx_n = 0;
+  return 0;
+}
+
 /* 收一帧 TPKT。关联后若是分段 COTP DT，继续收直到 EOT，拼成一条带 DT 头的载荷。
+   非阻塞未收齐返回 1。
    c 连接；buf/cap 缓冲，写出 TPKT；n 写出总长。 */
 static int conn_recv_ready(IecConn *c, uint8_t *buf, size_t cap, size_t *n) {
   uint8_t acc[IEC_MMS_RX_CAP];
   size_t used = 0;
+  int rc;
+  if (c && c->nb) {
+    if (!c->acc) {
+      c->acc = (uint8_t *)malloc(IEC_MMS_RX_CAP);
+      if (!c->acc) return -1;
+    }
+    if (c->assembling) used = c->acc_n;
+    else {
+      rc = conn_recv_nb_tpkt(c, buf, cap, n);
+      if (rc != 0) return rc;
+      if (!c || c->state < 2 || *n < 5) return 0;
+      if (buf[5] == IEC_COTP_DR) return 0;
+    }
+    for (;;) {
+      const uint8_t *user = NULL;
+      size_t un = 0;
+      int eot = 0;
+      if (!c->assembling) {
+        if (*n < 7 || iec_cotp_dt_split(buf + 4, *n - 4, &user, &un, &eot) != 0) return -1;
+        if (used + un > IEC_MMS_RX_CAP) return -1;
+        if (un) memcpy(c->acc + used, user, un);
+        used += un;
+        c->acc_n = used;
+        if (eot) break;
+        c->assembling = 1;
+      }
+      rc = conn_recv_nb_tpkt(c, buf, cap, n);
+      if (rc != 0) return rc;
+      c->assembling = 0;
+    }
+    {
+      IecBuf dt;
+      memset(&dt, 0, sizeof(dt));
+      if (iec_cotp_dt_wrap(&dt, c->acc, used) != 0) {
+        iec_buf_free(&dt);
+        return -1;
+      }
+      if (dt.len + 4 > cap) {
+        iec_buf_free(&dt);
+        return -1;
+      }
+      buf[0] = 3;
+      buf[1] = 0;
+      buf[2] = (uint8_t)((dt.len + 4) >> 8);
+      buf[3] = (uint8_t)(dt.len + 4);
+      memcpy(buf + 4, dt.data, dt.len);
+      *n = dt.len + 4;
+      iec_buf_free(&dt);
+    }
+    c->acc_n = 0;
+    c->assembling = 0;
+    return 0;
+  }
   if (conn_recv(c, buf, cap, n) != 0) return -1;
   if (!c || c->state < 2 || *n < 5) return 0;
   if (buf[5] == IEC_COTP_DR) return 0;
@@ -146,6 +255,14 @@ static void close_conn(IecServer *server, IecConn *c) {
   c->state = 0;
   c->max_pdu = 0;
   c->outstanding = 0;
+  c->nb = 0;
+  c->rx_n = 0;
+  c->acc_n = 0;
+  c->assembling = 0;
+  free(c->rx);
+  free(c->acc);
+  c->rx = NULL;
+  c->acc = NULL;
   iec_mms_called_drop(c->id);
   pend_clear(c);
 }
@@ -311,6 +428,7 @@ static int conn_readable(IecConn *c) {
   fd_set r;
   struct timeval tv;
   if (!c || c->fd == IEC_SOCK_NONE) return 0;
+  if (c->nb && (c->rx_n || c->assembling || (c->tls && iec_tls_pending(c->tls)))) return 1;
   FD_ZERO(&r);
   FD_SET(OSFD(c->fd), &r);
   tv.tv_sec = 0;
@@ -646,6 +764,11 @@ IecServer *iec_server_create(IecModel *model) {
   s->ka_cnt = IEC_KA_CNT;
   s->max_conn = IEC_MMS_ASSOC_MAX;
   for (i = 0; i < IEC_MMS_ASSOC_MAX; i++) s->conns[i].fd = IEC_SOCK_NONE;
+  s->lock = iec_lock_new();
+  if (!s->lock) {
+    free(s);
+    return NULL;
+  }
   return s;
 }
 
@@ -654,26 +777,94 @@ IecServer *iec_server_create(IecModel *model) {
 void iec_server_destroy(IecServer *server) {
   int i;
   if (!server) return;
+  srv_lock(server);
   atomic_store(&server->running, 0);
   for (i = 0; i < IEC_MMS_ASSOC_MAX; i++) if (server->conns[i].fd != IEC_SOCK_NONE) close_conn(server, &server->conns[i]);
   iec_sock_close(server->listen_fd);
   iec_acse_srv_drop(server);
+  srv_unlock(server);
+  iec_lock_free(server->lock);
   free(server);
+}
+
+/* 服务端主动 Abort。conn_id 为 0 时中止全部已关联连接。
+   server 服务端句柄；conn_id 连接号。 */
+int iec_server_abort(IecServer *server, uint32_t conn_id) {
+  int i, hit = 0;
+  if (!server) return IEC_FAIL(IEC_ERR_ARG, "server is null");
+  srv_lock(server);
+  iec_model_lock(server->model);
+  for (i = 0; i < server->max_conn; i++) {
+    IecConn *c = &server->conns[i];
+    IecBuf resp;
+    if (c->fd == IEC_SOCK_NONE || c->state != 3) continue;
+    if (conn_id && c->id != conn_id) continue;
+    memset(&resp, 0, sizeof(resp));
+    iec_osi_abort(&resp);
+    iec_cotp_dt_prefix(&resp);
+    conn_send(c, resp.data, resp.len);
+    iec_buf_free(&resp);
+    close_conn(server, c);
+    hit = 1;
+    if (conn_id) break;
+  }
+  iec_model_unlock(server->model);
+  srv_unlock(server);
+  if (conn_id && !hit) return IEC_FAIL(IEC_ERR_NOT_FOUND, "no such association");
+  return IEC_OK;
 }
 
 /* 监听 TCP。bind_ip 支持 IPv4、IPv6 和主机名；port 为 0 时由系统分配。
    server 服务端句柄；bind_ip 绑定地址；port 端口，0 系统分配。 */
 int iec_server_listen(IecServer *server, const char *bind_ip, uint16_t port) {
   if (!server) return IEC_FAIL(IEC_ERR_ARG, "server is null");
-  if (iec_sock_listen_host(bind_ip, port, &server->listen_fd, &server->port) != 0)
+  srv_lock(server);
+  if (iec_sock_listen_host(bind_ip, port, &server->listen_fd, &server->port) != 0) {
+    srv_unlock(server);
     return IEC_FAIL(IEC_ERR_IO, "bind %s:%u", bind_ip && bind_ip[0] ? bind_ip : "127.0.0.1", (unsigned)port);
+  }
   IEC_INFO("listen %s:%u", bind_ip && bind_ip[0] ? bind_ip : "127.0.0.1", (unsigned)server->port);
+  if (server->nonblock) iec_sock_set_nonblock(server->listen_fd, 1);
+  srv_unlock(server);
   return IEC_OK;
+}
+
+/* 打开或关闭非阻塞收包。缺省关闭。TLS 握手仍等到完成，握手后也可非阻塞收包。
+   server 服务端句柄；on 非 0 打开。 */
+int iec_server_set_nonblock(IecServer *server, int on) {
+  int i;
+  if (!server) return IEC_ERR_ARG;
+  srv_lock(server);
+  server->nonblock = on ? 1 : 0;
+  if (server->listen_fd != IEC_SOCK_NONE) iec_sock_set_nonblock(server->listen_fd, server->nonblock);
+  for (i = 0; i < server->max_conn; i++) {
+    IecConn *c = &server->conns[i];
+    if (c->fd == IEC_SOCK_NONE) continue;
+    c->nb = server->nonblock;
+    iec_sock_set_nonblock(c->fd, c->nb);
+  }
+  srv_unlock(server);
+  return IEC_OK;
+}
+
+/* 服务端是否按非阻塞收包。 */
+int iec_server_nonblock(const IecServer *server) {
+  int on;
+  if (!server) return 0;
+  srv_lock((IecServer *)server);
+  on = server->nonblock;
+  srv_unlock((IecServer *)server);
+  return on;
 }
 
 /* 实际监听端口。 */
 uint16_t iec_server_port(const IecServer *server) {
-  return server ? server->port : 0;
+  uint16_t port;
+  if (!server) return 0;
+  srv_lock((IecServer *)server);
+  port = server->port;
+  srv_unlock((IecServer *)server);
+  return port;
 }
 
 /* 当前已接受的连接数。
@@ -681,8 +872,10 @@ uint16_t iec_server_port(const IecServer *server) {
 int iec_server_conn_count(const IecServer *server) {
   int i, n = 0;
   if (!server) return 0;
+  srv_lock((IecServer *)server);
   for (i = 0; i < IEC_MMS_ASSOC_MAX; i++)
     if (server->conns[i].fd != IEC_SOCK_NONE) n++;
+  srv_unlock((IecServer *)server);
   return n;
 }
 
@@ -690,9 +883,11 @@ int iec_server_conn_count(const IecServer *server) {
    server 服务端句柄；n 槽位数。 */
 int iec_server_set_max_conn(IecServer *server, int n) {
   if (!server) return IEC_ERR_ARG;
+  srv_lock(server);
   if (n < 1) n = 1;
   if (n > IEC_MMS_ASSOC_MAX) n = IEC_MMS_ASSOC_MAX;
   server->max_conn = n;
+  srv_unlock(server);
   return IEC_OK;
 }
 
@@ -700,63 +895,85 @@ int iec_server_set_max_conn(IecServer *server, int n) {
    server 服务端句柄；fn 回调；user 传给回调。 */
 void iec_server_set_assoc_hook(IecServer *server, IecAssocFn fn, void *user) {
   if (!server) return;
+  srv_lock(server);
   server->assoc_fn = fn;
   server->assoc_user = user;
+  srv_unlock(server);
 }
 
 /* TCP keepalive。idle_s 为 0 关闭。
    server；idle_s 空闲秒；interval_s 间隔秒；cnt 探测次数。 */
 int iec_server_set_keepalive(IecServer *server, int idle_s, int interval_s, int cnt) {
   if (!server) return IEC_ERR_ARG;
+  srv_lock(server);
   server->ka_idle = idle_s;
   server->ka_intvl = interval_s;
   server->ka_cnt = cnt;
+  srv_unlock(server);
   return IEC_OK;
 }
 
 /* 接受连接前做 TLS。Windows 用 Schannel 自签；Linux 需要 OpenSSL 和 PEM。
    server；cert_file PEM 证书；key_file PEM 私钥。Windows 上路径可占位。 */
 int iec_server_set_tls(IecServer *server, const char *cert_file, const char *key_file) {
+  int rc;
   if (!server || !cert_file || !key_file) return IEC_ERR_ARG;
+  srv_lock(server);
 #if defined(_WIN32) || defined(IEC_HAS_OPENSSL)
-  if (iec_copy_str_fit(server->tls_cert, sizeof(server->tls_cert), cert_file) != 0) return IEC_ERR_ARG;
-  if (iec_copy_str_fit(server->tls_key, sizeof(server->tls_key), key_file) != 0) return IEC_ERR_ARG;
-  return IEC_OK;
+  if (iec_copy_str_fit(server->tls_cert, sizeof(server->tls_cert), cert_file) != 0) rc = IEC_ERR_ARG;
+  else if (iec_copy_str_fit(server->tls_key, sizeof(server->tls_key), key_file) != 0) rc = IEC_ERR_ARG;
+  else rc = IEC_OK;
 #else
-  return IEC_ERR_STATE;
+  rc = IEC_ERR_STATE;
 #endif
+  srv_unlock(server);
+  return rc;
 }
 
 /* 双向 TLS：握手时要客户端证书。ca_file 可空，空则走系统库；本进程自签环回仍放行。
    server；ca_file PEM 信任锚，可空。须先 iec_server_set_tls。 */
 int iec_server_set_tls_ca(IecServer *server, const char *ca_file) {
+  int rc;
   if (!server) return IEC_ERR_ARG;
+  srv_lock(server);
 #if defined(_WIN32) || defined(IEC_HAS_OPENSSL)
-  if (iec_copy_str_fit(server->tls_ca, sizeof(server->tls_ca), ca_file ? ca_file : "") != 0) return IEC_ERR_ARG;
-  server->tls_require_peer = 1;
-  return IEC_OK;
+  if (iec_copy_str_fit(server->tls_ca, sizeof(server->tls_ca), ca_file ? ca_file : "") != 0) rc = IEC_ERR_ARG;
+  else {
+    server->tls_require_peer = 1;
+    rc = IEC_OK;
+  }
 #else
   (void)ca_file;
-  return IEC_ERR_STATE;
+  rc = IEC_ERR_STATE;
 #endif
+  srv_unlock(server);
+  return rc;
 }
 
 /* ACSE 口令。空串表示不要求。
    server；password 口令。 */
 int iec_server_set_password(IecServer *server, const char *password) {
+  int rc;
   if (!server) return IEC_ERR_ARG;
+  srv_lock(server);
   if (password && password[0] && !iec_vis_charset_ok((const uint8_t *)password, strlen(password)))
-    return IEC_ERR_ARG; /* ACSE 口令只能 ISO 646 可打印 */
-  if (iec_copy_str_fit(server->password, sizeof(server->password), password ? password : "") != 0) return IEC_ERR_ARG;
-  return IEC_OK;
+    rc = IEC_ERR_ARG; /* ACSE 口令只能 ISO 646 可打印 */
+  else if (iec_copy_str_fit(server->password, sizeof(server->password), password ? password : "") != 0) rc = IEC_ERR_ARG;
+  else rc = IEC_OK;
+  srv_unlock(server);
+  return rc;
 }
 
 /* 服务端 COTP CC / AARE 用的选择子，写在模型 osi 上。空指针这一项不改。
    server 服务端；tsel/ssel/psel 十六进制；ap_title 对象标识；ae_qual AE-qualifier。 */
 int iec_server_set_osi(IecServer *server, const char *tsel, const char *ssel, const char *psel, const char *ap_title,
                        int ae_qual) {
+  int rc;
   if (!server || !server->model) return IEC_ERR_ARG;
-  return iec_osi_addr_set(&server->model->osi, tsel, ssel, psel, ap_title, ae_qual) == 0 ? IEC_OK : IEC_ERR;
+  srv_lock(server);
+  rc = iec_osi_addr_set(&server->model->osi, tsel, ssel, psel, ap_title, ae_qual) == 0 ? IEC_OK : IEC_ERR;
+  srv_unlock(server);
+  return rc;
 }
 
 /* 让轮询循环退出。用原子写，ARM 上对方线程能看见。
@@ -809,6 +1026,11 @@ int iec_server_poll(IecServer *server, int timeout_ms) {
   IecSock maxfd;
   int i, ready;
   if (!server || !atomic_load(&server->running)) return IEC_ERR_STATE;
+  srv_lock(server);
+  if (!atomic_load(&server->running)) {
+    srv_unlock(server);
+    return IEC_ERR_STATE;
+  }
   FD_ZERO(&r);
   FD_SET(OSFD(server->listen_fd), &r);
   maxfd = server->listen_fd;
@@ -821,14 +1043,21 @@ int iec_server_poll(IecServer *server, int timeout_ms) {
   }
   tv.tv_sec = timeout_ms / 1000;
   tv.tv_usec = (timeout_ms % 1000) * 1000;
+  srv_unlock(server); /* select 等待期间不占服务端锁，abort 仍能进来 */
   ready = select((int)maxfd + 1, &r, NULL, NULL, &tv);
   if (ready < 0) return IEC_ERR_IO;
+  srv_lock(server);
+  if (!atomic_load(&server->running)) {
+    srv_unlock(server);
+    return IEC_ERR_STATE;
+  }
   iec_model_lock(server->model); /* select 等待期间不占模型锁 */
   if (ready > 0 && FD_ISSET(OSFD(server->listen_fd), &r)) {
     struct sockaddr_storage sa;
     socklen_t slen = (socklen_t)sizeof(sa);
     IecSock fd = (IecSock)accept(OSFD(server->listen_fd), (struct sockaddr *)&sa, &slen);
     if (fd != IEC_SOCK_NONE) {
+      iec_sock_set_nonblock(fd, 0); /* 监听口非阻塞时，accept 出来的套接字可能继承非阻塞；握手仍阻塞收满 */
       int slot = -1;
       for (i = 0; i < server->max_conn; i++) if (server->conns[i].fd == IEC_SOCK_NONE) {
   slot = i; break; }
@@ -839,6 +1068,10 @@ int iec_server_poll(IecServer *server, int timeout_ms) {
       else {
         iec_sock_tune(fd, server->ka_idle, server->ka_intvl, server->ka_cnt);
         server->conns[slot].tls = NULL;
+        server->conns[slot].nb = 0;
+        server->conns[slot].rx_n = 0;
+        server->conns[slot].acc_n = 0;
+        server->conns[slot].assembling = 0;
         if (server->tls_cert[0]) {
           int need_peer = server->tls_require_peer;
           if (server->model && server->model->auth && !(server->model->auth & IEC_AUTH_NONE) &&
@@ -850,6 +1083,10 @@ int iec_server_poll(IecServer *server, int timeout_ms) {
         if (server->tls_cert[0] && !server->conns[slot].tls)
           iec_sock_close(fd);
         else {
+          if (server->nonblock) {
+            iec_sock_set_nonblock(fd, 1);
+            server->conns[slot].nb = 1;
+          }
           server->conns[slot].fd = fd;
           server->conns[slot].state = 1;
           {
@@ -895,14 +1132,21 @@ int iec_server_poll(IecServer *server, int timeout_ms) {
       size_t n = 0;
       if (server->conns[i].fd == IEC_SOCK_NONE) continue;
       if (!FD_ISSET(OSFD(server->conns[i].fd), &r)) continue;
-      if (conn_recv_ready(&server->conns[i], buf, sizeof(buf), &n) != 0) {
-        close_conn(server, &server->conns[i]);
-        continue;
+      {
+        int rr = conn_recv_ready(&server->conns[i], buf, sizeof(buf), &n);
+        if (rr == 1) continue; /* 非阻塞半截 TPKT，下一轮再收 */
+        if (rr != 0) {
+          close_conn(server, &server->conns[i]);
+          continue;
+        }
       }
       on_payload(server, &server->conns[i], buf + 4, n - 4);
       while (server->conns[i].fd != IEC_SOCK_NONE && conn_readable(&server->conns[i])) {
+        int rr;
         n = 0;
-        if (conn_recv_ready(&server->conns[i], buf, sizeof(buf), &n) != 0) {
+        rr = conn_recv_ready(&server->conns[i], buf, sizeof(buf), &n);
+        if (rr == 1) break;
+        if (rr != 0) {
           close_conn(server, &server->conns[i]);
           break;
         }
@@ -920,10 +1164,38 @@ int iec_server_poll(IecServer *server, int timeout_ms) {
     }
   }
   for (i = 0; i < server->max_conn; i++) drain_pend(server, &server->conns[i]);
+  if (server->model) {
+    for (;;) {
+      IecBuf resp;
+      uint32_t owner = 0;
+      int k, hit = 0;
+      memset(&resp, 0, sizeof(resp));
+      if (iec_obtain_flush_one(server->model, &owner, &resp) != 1) {
+        iec_buf_free(&resp);
+        break;
+      }
+      for (k = 0; k < server->max_conn; k++) {
+        if (server->conns[k].fd != IEC_SOCK_NONE && server->conns[k].id == owner && server->conns[k].state == 3) {
+          send_mms_resp(server, &server->conns[k], &resp);
+          hit = 1;
+          break;
+        }
+      }
+      iec_buf_free(&resp);
+      if (!hit && server->model->obtain_owner == owner) {
+        server->model->obtain_phase = 0;
+        server->model->obtain_owner = 0;
+        free(server->model->obtain_buf);
+        server->model->obtain_buf = NULL;
+        server->model->obtain_n = 0;
+      }
+    }
+  }
   /* 完整性周期和 GOOSE 重传跟轮询走，不另开线程。 */
   iec_runtime_tick(server->model, iec_mono_ms());
   flush_ctl_note(server); /* TimeActivatedOperate 到点后的 LastApplError / CommandTermination */
   for (i = 0; i < server->max_conn; i++) flush_reports(server, &server->conns[i]);
   iec_model_unlock(server->model);
+  srv_unlock(server);
   return IEC_OK;
 }

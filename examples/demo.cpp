@@ -1,4 +1,4 @@
-/* C++ 调用示例。只演示 RAII 包装，协议仍在 C 库里。
+/* C++ 调用示例。演示 Model 装载与报告/GOOSE/SV 计数，协议仍在 C 库里。
    链接同一份 libiec61850，头文件 wrappers/cpp/iec61850.hpp。 */
 #include "iec61850.hpp"
 
@@ -22,9 +22,8 @@ int main(int argc, char **argv) {
   std::printf("iec61850 %s\n", iec_version());
   for (i = 0; i < model.domainCount(); i++)
     std::printf("domain %s\n", model.domainName(i));
-  /* 报告标识仍走 C：hpp 未包 iec_report_id。 */
-  for (i = 0; i < iec_report_count(model.get()); i++)
-    std::printf("report %s\n", iec_report_id(model.get(), i));
-  std::printf("goose %d  sv %d\n", iec_goose_count(model.get()), iec_sv_count(model.get()));
+  for (i = 0; i < model.reportCount(); i++)
+    std::printf("report %s\n", model.reportId(i));
+  std::printf("goose %d  sv %d\n", model.gooseCount(), model.svCount());
   return 0;
 }

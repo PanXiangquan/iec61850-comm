@@ -1,5 +1,14 @@
 /* sec.c：IEC 62351-6 GOOSE/SV 以太网扩展。 */
 #define IEC_L2_SLOT_MAX 16
+#define IEC_L2_SKEW 600
+#define IEC_L2_REPLAY 64
+static int l2_enc(int alg);
+
+typedef struct {
+  uint32_t kid;
+  uint8_t mac[32];
+  size_t mac_n;
+} IecL2Seen;
 
 typedef struct {
   IecModel *m;
@@ -9,15 +18,23 @@ typedef struct {
   uint32_t goose_kid, sv_kid;
   uint32_t goose_iv, sv_iv;
   uint32_t goose_t0, sv_t0; /* 密钥启用时刻，写入 timeOfCurrentKey */
+  int goose_nalg, sv_nalg;
+  uint8_t goose_nkey[IEC_SEC_KEY_MAX], sv_nkey[IEC_SEC_KEY_MAX];
+  size_t goose_nkn, sv_nkn;
+  uint32_t goose_nkid, sv_nkid;
+  uint32_t goose_t1, sv_t1; /* 下一把密钥启用时刻，写入 timeOfNextKey */
+  int goose_sig, goose_enc, sv_sig, sv_enc; /* SCL McSecurity / GOOSESecurity 要求 */
+  IecL2Seen seen[IEC_L2_REPLAY];
+  int seen_n;
+  uint32_t last_kid;
+  uint8_t last_mac[32];
+  size_t last_mac_n;
 } IecL2Slot;
 
 static IecL2Slot g_l2[IEC_L2_SLOT_MAX];
 static void *g_l2_lock;
 
-static void l2_lock(void) {
-  if (!g_l2_lock) g_l2_lock = iec_lock_new();
-  iec_lock_enter(g_l2_lock);
-}
+static void l2_lock(void) { iec_lock_slot(&g_l2_lock); }
 static void l2_unlock(void) { iec_lock_leave(g_l2_lock); }
 
 static IecL2Slot *l2_find(IecModel *m) {
@@ -49,6 +66,44 @@ void iec_l2_drop(IecModel *m) {
   l2_unlock();
 }
 
+/* SCL 要求的组播签名/加密。sig/enc 非 0 表示必须打开对应密钥。 */
+void iec_l2_need(IecModel *m, int is_sv, int sig, int enc) {
+  IecL2Slot *s;
+  if (!m) return;
+  l2_lock();
+  s = l2_put(m);
+  if (s) {
+    if (is_sv) {
+      if (sig) s->sv_sig = 1;
+      if (enc) s->sv_enc = 1;
+    } else {
+      if (sig) s->goose_sig = 1;
+      if (enc) s->goose_enc = 1;
+    }
+  }
+  l2_unlock();
+}
+
+/* 发布或订阅前核对 SCL 安全要求。未要求时返回 IEC_OK。 */
+int iec_l2_need_ok(IecModel *m, int is_sv) {
+  IecL2Slot *s;
+  int alg, sig, enc;
+  if (!m) return IEC_ERR_ARG;
+  l2_lock();
+  s = l2_find(m);
+  if (!s) {
+    l2_unlock();
+    return IEC_OK;
+  }
+  alg = is_sv ? s->sv_alg : s->goose_alg;
+  sig = is_sv ? s->sv_sig : s->goose_sig;
+  enc = is_sv ? s->sv_enc : s->goose_enc;
+  l2_unlock();
+  if ((sig || enc) && !alg) return IEC_ERR_STATE; /* SCL 要求签名或加密，但还没设密钥 */
+  if (enc && !l2_enc(alg)) return IEC_ERR_STATE; /* SCL 要求加密，须 AES-GCM */
+  return IEC_OK;
+}
+
 static int l2_mac_len(int alg) {
   if (alg == IEC_SEC_HMAC_SHA256_128) return 16;
   if (alg == IEC_SEC_HMAC_SHA256) return 32;
@@ -78,9 +133,15 @@ static int l2_set(IecModel *model, int is_sv, int alg, const uint8_t *key, size_
       if (is_sv) {
         s->sv_alg = 0;
         s->sv_kn = 0;
+        s->sv_nalg = 0;
+        s->sv_nkn = 0;
+        s->sv_nkid = 0;
       } else {
         s->goose_alg = 0;
         s->goose_kn = 0;
+        s->goose_nalg = 0;
+        s->goose_nkn = 0;
+        s->goose_nkid = 0;
       }
     }
     l2_unlock();
@@ -116,6 +177,62 @@ int iec_goose_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n
 }
 int iec_sv_set_sec(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id) {
   return l2_set(model, 1, alg, key, key_n, key_id);
+}
+
+/* 登记下一把 62351-6 密钥。alg 为 0 清除。当前密钥仍由 set_sec 替换。 */
+static int l2_set_next(IecModel *model, int is_sv, int alg, const uint8_t *key, size_t key_n, uint32_t key_id) {
+  IecL2Slot *s;
+  int need;
+  if (!model) return IEC_ERR_ARG;
+  if (alg == 0) {
+    l2_lock();
+    s = l2_find(model);
+    if (s) {
+      if (is_sv) {
+        s->sv_nalg = 0;
+        s->sv_nkn = 0;
+        s->sv_nkid = 0;
+        s->sv_t1 = 0;
+      } else {
+        s->goose_nalg = 0;
+        s->goose_nkn = 0;
+        s->goose_nkid = 0;
+        s->goose_t1 = 0;
+      }
+    }
+    l2_unlock();
+    return IEC_OK;
+  }
+  need = l2_key_n(alg);
+  if (!key || key_n != (size_t)need || !l2_mac_len(alg) || !key_id) return IEC_ERR_ARG;
+  l2_lock();
+  s = l2_put(model);
+  if (!s) {
+    l2_unlock();
+    return IEC_ERR_NOMEM;
+  }
+  if (is_sv) {
+    s->sv_nalg = alg;
+    memcpy(s->sv_nkey, key, key_n);
+    s->sv_nkn = key_n;
+    s->sv_nkid = key_id;
+    s->sv_t1 = (uint32_t)time(NULL);
+  } else {
+    s->goose_nalg = alg;
+    memcpy(s->goose_nkey, key, key_n);
+    s->goose_nkn = key_n;
+    s->goose_nkid = key_id;
+    s->goose_t1 = (uint32_t)time(NULL);
+  }
+  l2_unlock();
+  return IEC_OK;
+}
+
+int iec_goose_set_sec_next(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id) {
+  return l2_set_next(model, 0, alg, key, key_n, key_id);
+}
+int iec_sv_set_sec_next(IecModel *model, int alg, const uint8_t *key, size_t key_n, uint32_t key_id) {
+  return l2_set_next(model, 1, alg, key, key_n, key_id);
 }
 
 /* 本模型是否已打开 GOOSE 或 SV 的 62351-6 密钥。 */
@@ -217,6 +334,7 @@ int iec_sec_l2_sign(IecModel *model, int is_sv, uint8_t **frame, size_t *n, size
   uint8_t *key, iv[16], mac[32], ext[256];
   size_t kn, ext_n = 0, off = 0, end = 0, dummy = 0;
   uint32_t kid, t0;
+  int64_t ttnk = -1;
   IecBuf auth, body, wrap;
   uint16_t etype, crc, r1;
   uint8_t *out;
@@ -238,6 +356,11 @@ int iec_sec_l2_sign(IecModel *model, int is_sv, uint8_t **frame, size_t *n, size
   now = is_sv ? s->sv_iv : s->goose_iv;
   t0 = is_sv ? s->sv_t0 : s->goose_t0;
   if (!t0) t0 = (uint32_t)time(NULL);
+  if (is_sv) {
+    if (s->sv_nkid) ttnk = (int64_t)(s->sv_t1 ? s->sv_t1 : (uint32_t)time(NULL));
+  } else if (s->goose_nkid) {
+    ttnk = (int64_t)(s->goose_t1 ? s->goose_t1 : (uint32_t)time(NULL));
+  }
   l2_unlock();
   etype = is_sv ? IEC_ETH_SV : IEC_ETH_GOOSE;
   if (iec_eth_find(*frame, *n, etype, &off) != 0) return IEC_ERR;
@@ -265,7 +388,7 @@ int iec_sec_l2_sign(IecModel *model, int is_sv, uint8_t **frame, size_t *n, size
   memset(&wrap, 0, sizeof(wrap));
   l2_ber_int(&auth, 0x80, 1);
   l2_ber_int(&auth, 0x81, (int64_t)t0); /* timeOfCurrentKey：密钥启用时刻 */
-  l2_ber_int(&auth, 0x82, -1); /* 没有下一把密钥 */
+  l2_ber_int(&auth, 0x82, ttnk); /* 没有下一把密钥时为 -1 */
   if (l2_need_iv(alg)) iec_buf_tlv(&auth, 0x83, iv, 16);
   l2_ber_int(&auth, 0x84, (int64_t)kid);
   {
@@ -383,16 +506,19 @@ int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype) {
     }
   }
   if (!saw_auth || !saw_ver || !saw_tcur || !saw_ttnk || !saw_kid || !mac || mac_n < 8) return -1;
-  (void)tcur;
-  (void)ttnk;
+  {
+    uint32_t now = (uint32_t)time(NULL);
+    if (tcur > now + IEC_L2_SKEW) return -1; /* 当前密钥启用时刻不能远在未来 */
+    (void)ttnk; /* 下一把密钥是否可用由 KeyID 匹配决定，过期时刻不单独拒帧 */
+  }
   memset(iv, 0, sizeof(iv));
   if (ivp && iv_n == 16) memcpy(iv, ivp, 16);
   l2_lock();
   for (i = 0; i < IEC_L2_SLOT_MAX; i++) {
-    int try_alg[2];
-    uint8_t *try_key[2];
-    size_t try_kn[2];
-    uint32_t try_id[2];
+    int try_alg[4];
+    uint8_t *try_key[4];
+    size_t try_kn[4];
+    uint32_t try_id[4];
     int k;
     try_alg[0] = g_l2[i].goose_alg;
     try_key[0] = g_l2[i].goose_key;
@@ -402,7 +528,15 @@ int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype) {
     try_key[1] = g_l2[i].sv_key;
     try_kn[1] = g_l2[i].sv_kn;
     try_id[1] = g_l2[i].sv_kid;
-    for (k = 0; k < 2; k++) {
+    try_alg[2] = g_l2[i].goose_nalg;
+    try_key[2] = g_l2[i].goose_nkey;
+    try_kn[2] = g_l2[i].goose_nkn;
+    try_id[2] = g_l2[i].goose_nkid;
+    try_alg[3] = g_l2[i].sv_nalg;
+    try_key[3] = g_l2[i].sv_nkey;
+    try_kn[3] = g_l2[i].sv_nkn;
+    try_id[3] = g_l2[i].sv_nkid;
+    for (k = 0; k < 4; k++) {
       size_t mac_tlv, signed_n;
       if (!try_alg[k] || try_id[k] != kid) continue;
       if (l2_mac_len(try_alg[k]) != (int)mac_n) continue;
@@ -415,6 +549,31 @@ int iec_sec_l2_check(const uint8_t *frame, size_t len, uint16_t etype) {
         continue;
       }
       if (memcmp(got, mac, mac_n) == 0) {
+        int r, same_last;
+        IecL2Slot *slot = &g_l2[i];
+        same_last = slot->last_kid == kid && slot->last_mac_n == mac_n && memcmp(slot->last_mac, mac, mac_n) == 0;
+        if (!same_last) {
+          for (r = 0; r < slot->seen_n; r++) {
+            if (slot->seen[r].kid == kid && slot->seen[r].mac_n == mac_n &&
+                memcmp(slot->seen[r].mac, mac, mac_n) == 0) {
+              l2_unlock();
+              return -1; /* 旧 MAC 再次出现视为重放 */
+            }
+          }
+          if (slot->last_mac_n) {
+            int at = slot->seen_n < IEC_L2_REPLAY ? slot->seen_n++ : 0;
+            if (slot->seen_n >= IEC_L2_REPLAY) {
+              memmove(&slot->seen[0], &slot->seen[1], (IEC_L2_REPLAY - 1) * sizeof(slot->seen[0]));
+              at = IEC_L2_REPLAY - 1;
+            }
+            slot->seen[at].kid = slot->last_kid;
+            slot->seen[at].mac_n = slot->last_mac_n;
+            memcpy(slot->seen[at].mac, slot->last_mac, slot->last_mac_n);
+          }
+          slot->last_kid = kid;
+          slot->last_mac_n = mac_n;
+          memcpy(slot->last_mac, mac, mac_n);
+        }
         l2_unlock();
         return 1;
       }
@@ -477,6 +636,18 @@ static int l2_enc_key(uint32_t kid, uint8_t key[16], size_t *kn) {
     }
     if (l2_enc(g_l2[i].sv_alg) && g_l2[i].sv_kid == kid && g_l2[i].sv_kn == 16) {
       memcpy(key, g_l2[i].sv_key, 16);
+      if (kn) *kn = 16;
+      l2_unlock();
+      return 1;
+    }
+    if (l2_enc(g_l2[i].goose_nalg) && g_l2[i].goose_nkid == kid && g_l2[i].goose_nkn == 16) {
+      memcpy(key, g_l2[i].goose_nkey, 16);
+      if (kn) *kn = 16;
+      l2_unlock();
+      return 1;
+    }
+    if (l2_enc(g_l2[i].sv_nalg) && g_l2[i].sv_nkid == kid && g_l2[i].sv_nkn == 16) {
+      memcpy(key, g_l2[i].sv_nkey, 16);
       if (kn) *kn = 16;
       l2_unlock();
       return 1;

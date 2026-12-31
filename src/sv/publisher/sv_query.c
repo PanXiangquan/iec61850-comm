@@ -86,8 +86,8 @@ static void put_asdu(IecBuf *b, IecSvCb *s, uint16_t smp_cnt, const uint8_t *sam
   sv_uint(b, IEC_SV_CONFREV, s->conf_rev, fixed, 4);
   iec_time_now(s->refr_tm);
   if (opt & IEC_SVOPT_REFRTM) iec_buf_utc(b, IEC_SV_REFRTM, s->refr_tm);
-  /* 9-2：smpSynch 是 ASDU 必选字段。SCL sampleSynchronized 为真或缺省时带上。 */
-  if (opt & IEC_SVOPT_SMPSYN) sv_uint(b, IEC_SV_SMPSYNCH, s->smp_synch, fixed, 1);
+  /* 9-2：smpSynch 是 ASDU 必选字段，线上始终带上。 */
+  sv_uint(b, IEC_SV_SMPSYNCH, s->smp_synch, fixed, 1);
   if (opt & IEC_SVOPT_SMPRATE) sv_uint(b, IEC_SV_SMPRATE, s->smp_rate, fixed, 2);
   iec_buf_tlv(b, IEC_SV_SEQDATA, sample, sample_len);
   if (opt & IEC_SVOPT_SMPMOD) sv_uint(b, IEC_SV_SMPMOD, s->smp_mod, fixed, 1);
@@ -97,11 +97,27 @@ static void put_asdu(IecBuf *b, IecSvCb *s, uint16_t smp_cnt, const uint8_t *sam
 
 /* 组一帧 0x88BA 并发出，然后 smpCnt 按 noASDU 增加。
    model 模型句柄；index 下标，从 0 起。 */
+/* 本线程复用的 SV 发送缓冲。钩子返回后即可覆盖，调用方不要跨回调保存指针。 */
+static _Thread_local uint8_t *g_sv_tx;
+static _Thread_local size_t g_sv_tx_cap;
+/* 本线程复用的 SV APDU 缓冲。只清长度，容量留给下一帧。 */
+static _Thread_local IecBuf g_sv_apdu;
+
+/* 把本线程发送缓冲扩到至少 need 字节。失败返回空。 */
+static uint8_t *sv_tx_fit(size_t need) {
+  uint8_t *p;
+  if (need <= g_sv_tx_cap && g_sv_tx) return g_sv_tx;
+  p = (uint8_t *)realloc(g_sv_tx, need);
+  if (!p) return NULL;
+  g_sv_tx = p;
+  g_sv_tx_cap = need;
+  return p;
+}
+
 int iec_sv_publish(IecModel *model, int index) {
   iec_model_lock(model);
 
   IecSvCb *s;
-  IecBuf apdu;
   size_t pdu, seq;
   uint8_t *frame;
   size_t total, cap;
@@ -114,42 +130,51 @@ int iec_sv_publish(IecModel *model, int index) {
   if (s->hist_n == 0) {
     if (iec_sv_capture(model, index) != IEC_OK) { iec_model_unlock(model); return IEC_ERR; }
   }
-  memset(&apdu, 0, sizeof(apdu));
-  pdu = iec_buf_open(&apdu, IEC_SV_PDU);
-  sv_uint(&apdu, IEC_SV_NOASDU, (uint32_t)no, iec_sv_fixed(model, index), 2);
-  seq = iec_buf_open(&apdu, IEC_SV_SEQASDU);
+  g_sv_apdu.len = 0;
+  g_sv_apdu.err = 0;
+  pdu = iec_buf_open(&g_sv_apdu, IEC_SV_PDU);
+  sv_uint(&g_sv_apdu, IEC_SV_NOASDU, (uint32_t)no, iec_sv_fixed(model, index), 2);
+  seq = iec_buf_open(&g_sv_apdu, IEC_SV_SEQASDU);
   for (k = 0; k < no; k++) {
     int hi;
     int hcap = s->hist_cap > 0 ? s->hist_cap : 1;
     if (s->hist_n == 0) break;
     if (k < s->hist_n) hi = (s->hist_i + hcap - s->hist_n + k) % hcap;
     else hi = (s->hist_i + hcap - 1) % hcap;
-    put_asdu(&apdu, s, (uint16_t)(s->smp_cnt + k), s->hist[hi], s->hist_len[hi], iec_sv_fixed(model, index));
+    put_asdu(&g_sv_apdu, s, (uint16_t)(s->smp_cnt + k), s->hist[hi], s->hist_len[hi], iec_sv_fixed(model, index));
   }
-  iec_buf_close(&apdu, seq);
-  iec_buf_close(&apdu, pdu);
+  iec_buf_close(&g_sv_apdu, seq);
+  iec_buf_close(&g_sv_apdu, pdu);
   total = 0;
   frame = NULL;
-  if (apdu.data) {
-    cap = apdu.len + 64;
-    frame = (uint8_t *)malloc(cap);
+  cap = 0;
+  if (g_sv_apdu.data) {
+    cap = g_sv_apdu.len + 64;
+    frame = sv_tx_fit(cap);
     if (frame)
       total = iec_eth_apdu_qinq(frame, cap, s->mac, s->src, s->vlan != 0 || s->vlan_outer != 0, s->prio, s->vlan,
-                               s->vlan_outer, IEC_ETH_SV, s->appid, apdu.data, apdu.len, iec_model_sim_active(model));
+                               s->vlan_outer, IEC_ETH_SV, s->appid, g_sv_apdu.data, g_sv_apdu.len,
+                               iec_model_sim_active(model));
   }
   s->hist_n = 0;
   s->hist_i = 0;
-  iec_buf_free(&apdu);
+  g_sv_apdu.len = 0;
+  g_sv_apdu.err = 0;
   if (!total) {
-    free(frame);
     iec_model_unlock(model); return IEC_ERR;
   }
   if (iec_sec_l2_sign(model, 1, &frame, &total, &cap) != IEC_OK) {
-    free(frame);
+    if (frame) { /* 签名失败时 realloc 可能已换缓冲，必须收回 */
+      g_sv_tx = frame;
+      g_sv_tx_cap = cap;
+    }
     iec_model_unlock(model); return IEC_ERR;
   }
+  if (frame != g_sv_tx) { /* 62351-6 签名可能 realloc，收回本线程缓冲 */
+    g_sv_tx = frame;
+    g_sv_tx_cap = cap;
+  }
   if (model->sv_fn) model->sv_fn(model->sv_user, frame, total);
-  free(frame);
   s->smp_cnt = (uint16_t)(s->smp_cnt + no);
   iec_model_unlock(model); return IEC_OK;
 }

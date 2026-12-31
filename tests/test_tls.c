@@ -39,7 +39,15 @@ static void test_tls(const char *path) {
     cl = iec_client_create();
     expect(cl && iec_client_set_osi(cl, NULL, NULL, NULL, "1,3,9999,23", 12) == IEC_OK, "tls client osi");
     expect(cl && iec_client_connect_tls(cl, "127.0.0.1", iec_server_port(sv), 3000, NULL) == IEC_OK, "tls associate");
+    expect(iec_server_set_nonblock(sv, 1) == IEC_OK && iec_server_nonblock(sv) == 1, "tls nonblock");
     expect(iec_client_read_bool(cl, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &bv) == IEC_OK, "tls read");
+    iec_client_destroy(cl);
+    cl = iec_client_create();
+    expect(cl && iec_client_set_osi(cl, NULL, NULL, NULL, "1,3,9999,23", 12) == IEC_OK, "tls hs osi");
+    expect(iec_client_set_nonblock(cl, 1) == IEC_OK, "tls hs nonblock");
+    expect(cl && iec_client_connect_tls(cl, "127.0.0.1", iec_server_port(sv), 3000, NULL) == IEC_OK, "tls hs associate");
+    expect(iec_client_set_nonblock(cl, 0) == IEC_OK, "tls hs nonblock off");
+    expect(iec_client_read_bool(cl, "DEMOLD0", "GGIO1$ST$Ind1$stVal", &bv) == IEC_OK, "tls hs read");
     iec_client_destroy(cl);
     iec_server_request_stop(sv);
     WaitForSingleObject((HANDLE)th, 4000);
@@ -190,6 +198,7 @@ int main(int argc, char **argv) {
   test_scl_svc(path);
   test_scl_ix();
   test_scl_type();
+  test_cdc_files(path);
   test_report_buffer(path);
   test_report_sync(path);
   test_report_segment(path);
@@ -202,6 +211,17 @@ int main(int argc, char **argv) {
   test_assoc_lost(path);
   test_auth_unsup();
   test_mms(path);
+  test_nb_poll(path);
+  test_cli_nb(path);
+  test_cli_hs(path);
+  test_cli_lock(path);
+  test_mms_neg(path);
+  test_vis_cap(path);
+  test_srv_lock(path);
+  test_clientln_ip();
+  test_report_parse_wire(path);
+  test_report_seg_wire(path);
+  test_obtain_queue(path);
   test_report_wire(path);
   test_sec(path);
   if (g_fail) {

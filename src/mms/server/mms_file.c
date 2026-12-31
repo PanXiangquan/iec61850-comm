@@ -49,13 +49,14 @@ static int handle_file_delete(IecModel *model, uint32_t invoke, const uint8_t *b
   return iec_mms_confirmed_high_ok(resp, invoke, IEC_MMS_FILE_DELETE);
 }
 
+static int obtain_begin(IecModel *model, uint32_t invoke, const char *from, const char *to, IecBuf *resp,
+                        uint32_t client_id);
+
 /* ObtainFile：源已在本进程则复制；否则向客户端发 FileOpen。
    model 模型句柄；invoke invokeID；body；n 长度或个数；resp 响应缓冲。 */
 static int handle_file_obtain(IecModel *model, uint32_t invoke, const uint8_t *body, size_t n, IecBuf *resp,
                               uint32_t client_id) {
   char from[IEC_MMS_ITEM_MAX], to[IEC_MMS_ITEM_MAX];
-  const uint8_t *data = NULL;
-  size_t len = 0;
   IecRd rd;
   uint8_t tag;
   const uint8_t *v;
@@ -79,7 +80,19 @@ static int handle_file_obtain(IecModel *model, uint32_t invoke, const uint8_t *b
   }
   if (rd.off != rd.n) return confirmed_file(resp, invoke, IEC_MMS_FILE_SYNTAX);
   if (!from[0] || !to[0]) return confirmed_file(resp, invoke, IEC_MMS_FILE_SYNTAX);
-  if (model->obtain_phase) return confirmed_file(resp, invoke, IEC_MMS_FILE_DENIED); /* 同一时刻只拉一份 */
+  if (model->obtain_phase) {
+    if (iec_obtain_q_push(model, client_id, invoke, from, to) == 0) return 0; /* 排队：本轮不回，等当前拉取结束 */
+    return confirmed_file(resp, invoke, IEC_MMS_FILE_DENIED); /* 同一时刻只拉一份 */
+  }
+  return obtain_begin(model, invoke, from, to, resp, client_id);
+}
+
+/* 开始一次 ObtainFile：本地有源则复制，否则向该连接发 FileOpen。
+   model；invoke；from/to 文件名；resp；client_id。 */
+static int obtain_begin(IecModel *model, uint32_t invoke, const char *from, const char *to, IecBuf *resp,
+                        uint32_t client_id) {
+  const uint8_t *data = NULL;
+  size_t len = 0;
   if (iec_file_index(model, to) >= 0) return confirmed_file(resp, invoke, IEC_MMS_FILE_DUPLICATE);
   if (iec_file_get(model, from, &data, &len) == IEC_OK) {
     int rc = iec_file_add(model, to, data, len);
@@ -103,6 +116,18 @@ static int handle_file_obtain(IecModel *model, uint32_t invoke, const uint8_t *b
   model->obtain_owner = client_id;
   iec_mms_file_open_request(resp, model->obtain_req_inv, from);
   return 0;
+}
+
+/* 当前拉取空闲时取出下一条排队 ObtainFile，写出应发给 owner 的应答或 FileOpen。
+   没有排队返回 0；写出一条返回 1。 */
+int iec_obtain_flush_one(IecModel *model, uint32_t *owner, IecBuf *resp) {
+  uint32_t inv = 0, who = 0;
+  char src[IEC_MMS_ITEM_MAX], dst[IEC_MMS_ITEM_MAX];
+  if (!model || model->obtain_phase || !owner || !resp) return 0;
+  if (iec_obtain_q_take(model, &who, &inv, src, dst) != 0) return 0;
+  *owner = who;
+  obtain_begin(model, inv, src, dst, resp, who);
+  return 1;
 }
 
 /* ObtainFile 拉文件时，FileOpen 应答必须带 frsmID 和 sizeOfFile。

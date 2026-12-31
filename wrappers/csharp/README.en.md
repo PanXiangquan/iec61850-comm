@@ -2,7 +2,7 @@
 
 [Language](../../README.md) · [中文](README.md) | **English**
 
-Every `iec_*` uses a `DllImport` of the **same name** (`CallingConvention.Cdecl`). `Native` in `Program.cs` already declares all 605 public APIs; call `Native.iec_xxx(...)`. **Do not implement the protocol yourself.**
+Every `iec_*` uses a `DllImport` of the **same name** (`CallingConvention.Cdecl`). `Native` in `Program.cs` already declares all 623 public APIs; call `Native.iec_xxx(...)`. High-level types are `Model`, `Node`, `Client`, and `Server`. **Do not implement the protocol yourself.**
 
 Parameters: [API index](../../docs/en/api-index.md). Enums and structs: [Types](../../docs/en/types.md). Return 0 on success, a negative value on failure. ConfirmedError and DataAccessError map to IEC_ERR_*; see error codes in the types document.
 
@@ -37,7 +37,7 @@ Purpose: Install the diagnostic log hook; if fn is empty the library stops repor
 ```csharp
 // Purpose: Install the diagnostic log hook; if fn is empty the library stops reporting
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
-static extern IntPtr iec_set_log_hook(IntPtr fn, IntPtr user);
+static extern void iec_set_log_hook(IntPtr fn, IntPtr user);
 iec_set_log_hook(fn, NULL);
 ```
 
@@ -1923,6 +1923,16 @@ static extern int iec_goose_set_sec(IntPtr model, int alg, byte[] key, UIntPtr k
 iec_goose_set_sec(model.Handle, alg, key, key_n, key_id);
 ```
 
+#### `iec_goose_set_sec_next`
+
+Purpose: Register the next GOOSE 62351-6 key; alg 0 clears it
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_goose_set_sec_next(IntPtr model, int alg, byte[] key, UIntPtr key_n, uint key_id);
+iec_goose_set_sec_next(model.Handle, alg, key, key_n, key_id);
+```
+
 #### `iec_goose_decode`
 
 Purpose: Decode a GOOSE Ethernet frame: application id, state number, retransmission number, first Boolean member
@@ -2121,6 +2131,16 @@ Purpose: Set the sampled-value 62351-6 key; AES-GCM also encrypts the APDU; same
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
 static extern int iec_sv_set_sec(IntPtr model, int alg, byte[] key, UIntPtr key_n, uint key_id);
 iec_sv_set_sec(model.Handle, alg, key, key_n, key_id);
+```
+
+#### `iec_sv_set_sec_next`
+
+Purpose: Register the next sampled-value 62351-6 key; same parameters as iec_sv_set_sec
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_sv_set_sec_next(IntPtr model, int alg, byte[] key, UIntPtr key_n, uint key_id);
+iec_sv_set_sec_next(model.Handle, alg, key, key_n, key_id);
 ```
 
 #### `iec_sv_enable`
@@ -2854,6 +2874,28 @@ static extern int iec_server_poll(IntPtr server, int timeout_ms);
 Native.iec_server_poll(s, timeoutMs);
 ```
 
+#### `iec_server_set_nonblock`
+
+Purpose: Server sockets receive without blocking; default off. TLS connections still block.
+
+```csharp
+// Purpose: Server sockets receive without blocking; default off
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_server_set_nonblock(IntPtr server, int on);
+Native.iec_server_set_nonblock(s, 1);
+```
+
+#### `iec_server_nonblock`
+
+Purpose: Whether the server receives without blocking. A NULL handle returns 0.
+
+```csharp
+// Purpose: Whether the server receives without blocking
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_server_nonblock(IntPtr server);
+Native.iec_server_nonblock(s);
+```
+
 #### `iec_server_request_stop`
 
 Purpose: Request that the poll loop stop
@@ -3058,15 +3100,56 @@ static extern int iec_client_post_read(IntPtr client, string domain, string item
 iec_client_post_read(c, domain, item);
 ```
 
-#### `iec_client_wait_mms`
+#### `iec_client_post_write`
 
-Purpose: Receive one MMS PDU (used with post_read)
+Purpose: Send a write request without receiving the response; occupies one outstanding slot
 
 ```csharp
-// Purpose: Receive one MMS PDU (used with post_read)
+// Purpose: Send a write request without receiving the response; occupies one outstanding slot
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_client_post_write(IntPtr client, string domain, string item, IntPtr val, UIntPtr n);
+iec_client_post_write(c, domain, item, val, n);
+```
+
+#### `iec_client_wait_mms`
+
+Purpose: Receive one MMS PDU (used with post_read / post_write)
+
+```csharp
+// Purpose: Receive one MMS PDU (used with post_read / post_write)
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
 static extern int iec_client_wait_mms(IntPtr client, byte[] resp, UIntPtr cap, out UIntPtr out_len);
 iec_client_wait_mms(c, resp, cap, out_len);
+```
+
+#### `iec_client_set_nonblock`
+
+Purpose: Client sockets receive without blocking; default off
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_client_set_nonblock(IntPtr client, int on);
+Native.iec_client_set_nonblock(c, 1);
+```
+
+#### `iec_client_nonblock`
+
+Purpose: Whether the client receives without blocking
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_client_nonblock(IntPtr client);
+Native.iec_client_nonblock(c);
+```
+
+#### `iec_client_poll`
+
+Purpose: Scan the socket once in non-blocking mode
+
+```csharp
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+static extern int iec_client_poll(IntPtr client, int timeout_ms);
+Native.iec_client_poll(c, 20);
 ```
 
 #### `iec_client_cancel_invoke`
@@ -3291,6 +3374,24 @@ Purpose: Prepare a file on the client side for the peer to pull
 [DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
 static extern int iec_client_file_add(IntPtr client, string name, byte[] data, UIntPtr len);
 iec_client_file_add(c, name, data, len);
+```
+
+#### `iec_client_set_file_chunk`
+
+Purpose: Set the FileRead chunk size used when this client serves files
+
+```csharp
+// C: int iec_client_set_file_chunk(IecClient *client, size_t n);
+Native.iec_client_set_file_chunk(c, n);
+```
+
+#### `iec_client_file_chunk`
+
+Purpose: Read the FileRead chunk size used when this client serves files
+
+```csharp
+// C: size_t iec_client_file_chunk(const IecClient *client);
+Native.iec_client_file_chunk(c);
 ```
 
 #### `iec_client_file_get`
@@ -4295,6 +4396,28 @@ static extern int iec_client_write_vis(IntPtr client, string domain, string item
 iec_client_write_vis(c, "DEMOLD0", item, text);
 ```
 
+#### `iec_client_set_vis_cap`
+
+Purpose: Record a visible-string cap used before write
+
+```csharp
+// Purpose: Record a visible-string cap used before write
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+static extern int iec_client_set_vis_cap(IntPtr client, string domain, string item, int cap);
+iec_client_set_vis_cap(c, "DEMOLD0", item, 32);
+```
+
+#### `iec_client_vis_cap`
+
+Purpose: Recorded visible-string cap
+
+```csharp
+// Purpose: Recorded visible-string cap
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+static extern int iec_client_vis_cap(IntPtr client, string domain, string item);
+iec_client_vis_cap(c, "DEMOLD0", item);
+```
+
 #### `iec_client_read_utf8`
 
 Purpose: Read Unicode255; VisibleString is accepted as UTF-8 text
@@ -4631,3 +4754,2218 @@ iec_sg_get_float(model.Handle, "DEMOLD0/LLN0.SetF.setVal", out f);
 // Purpose: Substitute the leaf with an integer
 iec_node_substitute_float(n, 1, 1.25f, 0);
 ```
+
+## Remaining public APIs
+
+#### `iec_time_accuracy`
+
+Purpose: iec_time_accuracy
+
+```csharp
+// C: int iec_time_accuracy(const uint8_t utc[8]);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_time_accuracy
+Native.iec_time_accuracy(...);
+```
+
+#### `iec_time_not_sync`
+
+Purpose: iec_time_not_sync
+
+```csharp
+// C: int iec_time_not_sync(const uint8_t utc[8]);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_time_not_sync
+Native.iec_time_not_sync(...);
+```
+
+#### `iec_model_load_file_ied`
+
+Purpose: iec_model_load_file_ied
+
+```csharp
+// C: int iec_model_load_file_ied(IecModel *model, const char *path, const char *ied, const char *ap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_load_file_ied
+Native.iec_model_load_file_ied(...);
+```
+
+#### `iec_model_load_memory_ied`
+
+Purpose: iec_model_load_memory_ied
+
+```csharp
+// C: int iec_model_load_memory_ied(IecModel *model, const char *xml, size_t len, const char *ied, const char *ap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_load_memory_ied
+Native.iec_model_load_memory_ied(...);
+```
+
+#### `iec_scl_ied_names`
+
+Purpose: iec_scl_ied_names
+
+```csharp
+// C: int iec_scl_ied_names(const char *xml, size_t len, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_scl_ied_names
+Native.iec_scl_ied_names(...);
+```
+
+#### `iec_scl_ap_names`
+
+Purpose: iec_scl_ap_names
+
+```csharp
+// C: int iec_scl_ap_names(const char *xml, size_t len, const char *ied, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_scl_ap_names
+Native.iec_scl_ap_names(...);
+```
+
+#### `iec_scl_ied_names_file`
+
+Purpose: iec_scl_ied_names_file
+
+```csharp
+// C: int iec_scl_ied_names_file(const char *path, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_scl_ied_names_file
+Native.iec_scl_ied_names_file(...);
+```
+
+#### `iec_scl_ap_names_file`
+
+Purpose: iec_scl_ap_names_file
+
+```csharp
+// C: int iec_scl_ap_names_file(const char *path, const char *ied, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_scl_ap_names_file
+Native.iec_scl_ap_names_file(...);
+```
+
+#### `iec_model_server_dir`
+
+Purpose: iec_model_server_dir
+
+```csharp
+// C: int iec_model_server_dir(const IecModel *model, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_server_dir
+Native.iec_model_server_dir(...);
+```
+
+#### `iec_model_ln_dir`
+
+Purpose: iec_model_ln_dir
+
+```csharp
+// C: int iec_model_ln_dir(const IecModel *model, const char *domain, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ln_dir
+Native.iec_model_ln_dir(...);
+```
+
+#### `iec_model_ln_objects`
+
+Purpose: iec_model_ln_objects
+
+```csharp
+// C: int iec_model_ln_objects(const IecModel *model, const char *domain, const char *ln, int acsi, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ln_objects
+Native.iec_model_ln_objects(...);
+```
+
+#### `iec_model_dataset_dir`
+
+Purpose: iec_model_dataset_dir
+
+```csharp
+// C: int iec_model_dataset_dir(const IecModel *model, const char *domain, const char *item, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_dataset_dir
+Native.iec_model_dataset_dir(...);
+```
+
+#### `iec_model_data_dir`
+
+Purpose: iec_model_data_dir
+
+```csharp
+// C: int iec_model_data_dir(IecModel *model, const char *domain, const char *item, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_data_dir
+Native.iec_model_data_dir(...);
+```
+
+#### `iec_model_data_def`
+
+Purpose: iec_model_data_def
+
+```csharp
+// C: int iec_model_data_def(IecModel *model, const char *domain, const char *item, char *kind, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_data_def
+Native.iec_model_data_def(...);
+```
+
+#### `iec_model_data_def_text`
+
+Purpose: iec_model_data_def_text
+
+```csharp
+// C: int iec_model_data_def_text(IecModel *model, const char *domain, const char *item, char *text, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_data_def_text
+Native.iec_model_data_def_text(...);
+```
+
+#### `iec_model_data_read`
+
+Purpose: iec_model_data_read
+
+```csharp
+// C: int iec_model_data_read(IecModel *model, const char *domain, const char *item, uint8_t *dst, size_t cap, size_t *out_len);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_data_read
+Native.iec_model_data_read(...);
+```
+
+#### `iec_model_data_write`
+
+Purpose: iec_model_data_write
+
+```csharp
+// C: int iec_model_data_write(IecModel *model, const char *domain, const char *item, const uint8_t *values, size_t len);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_data_write
+Native.iec_model_data_write(...);
+```
+
+#### `iec_model_all_cb`
+
+Purpose: iec_model_all_cb
+
+```csharp
+// C: int iec_model_all_cb(const IecModel *model, const char *domain, const char *ln, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_all_cb
+Native.iec_model_all_cb(...);
+```
+
+#### `iec_model_all_cb_values`
+
+Purpose: iec_model_all_cb_values
+
+```csharp
+// C: int iec_model_all_cb_values(const IecModel *model, const char *domain, const char *ln, uint8_t *dst, size_t cap, size_t *out_len);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_all_cb_values
+Native.iec_model_all_cb_values(...);
+```
+
+#### `iec_model_set_status`
+
+Purpose: iec_model_set_status
+
+```csharp
+// C: int iec_model_set_status(IecModel *model, uint32_t logical, uint32_t physical);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_set_status
+Native.iec_model_set_status(...);
+```
+
+#### `iec_model_ds_ref`
+
+Purpose: iec_model_ds_ref
+
+```csharp
+// C: int iec_model_ds_ref(const IecModel *model, const char *domain, const char *cb, int index, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ds_ref
+Native.iec_model_ds_ref(...);
+```
+
+#### `iec_model_ds_element`
+
+Purpose: iec_model_ds_element
+
+```csharp
+// C: int iec_model_ds_element(const IecModel *model, const char *domain, const char *cb, const char *member, int *index);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ds_element
+Native.iec_model_ds_element(...);
+```
+
+#### `iec_model_ip`
+
+Purpose: iec_model_ip
+
+```csharp
+// C: int iec_model_ip(const IecModel *model, char *dst, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ip
+Native.iec_model_ip(...);
+```
+
+#### `iec_model_ip_subnet`
+
+Purpose: iec_model_ip_subnet
+
+```csharp
+// C: int iec_model_ip_subnet(const IecModel *model, char *dst, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ip_subnet
+Native.iec_model_ip_subnet(...);
+```
+
+#### `iec_model_ip_gateway`
+
+Purpose: iec_model_ip_gateway
+
+```csharp
+// C: int iec_model_ip_gateway(const IecModel *model, char *dst, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ip_gateway
+Native.iec_model_ip_gateway(...);
+```
+
+#### `iec_model_ipv6`
+
+Purpose: iec_model_ipv6
+
+```csharp
+// C: int iec_model_ipv6(const IecModel *model, char *dst, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ipv6
+Native.iec_model_ipv6(...);
+```
+
+#### `iec_model_ipv6_subnet`
+
+Purpose: iec_model_ipv6_subnet
+
+```csharp
+// C: int iec_model_ipv6_subnet(const IecModel *model, char *dst, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ipv6_subnet
+Native.iec_model_ipv6_subnet(...);
+```
+
+#### `iec_model_ipv6_gateway`
+
+Purpose: iec_model_ipv6_gateway
+
+```csharp
+// C: int iec_model_ipv6_gateway(const IecModel *model, char *dst, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ipv6_gateway
+Native.iec_model_ipv6_gateway(...);
+```
+
+#### `iec_model_mms_port`
+
+Purpose: iec_model_mms_port
+
+```csharp
+// C: uint16_t iec_model_mms_port(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_mms_port
+Native.iec_model_mms_port(...);
+```
+
+#### `iec_model_server_timeout`
+
+Purpose: iec_model_server_timeout
+
+```csharp
+// C: uint32_t iec_model_server_timeout(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_server_timeout
+Native.iec_model_server_timeout(...);
+```
+
+#### `iec_model_auth`
+
+Purpose: iec_model_auth
+
+```csharp
+// C: int iec_model_auth(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_auth
+Native.iec_model_auth(...);
+```
+
+#### `iec_model_services`
+
+Purpose: iec_model_services
+
+```csharp
+// C: uint32_t iec_model_services(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_services
+Native.iec_model_services(...);
+```
+
+#### `iec_model_set_to_ro`
+
+Purpose: iec_model_set_to_ro
+
+```csharp
+// C: int iec_model_set_to_ro(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_set_to_ro
+Native.iec_model_set_to_ro(...);
+```
+
+#### `iec_model_assoc_max`
+
+Purpose: iec_model_assoc_max
+
+```csharp
+// C: uint32_t iec_model_assoc_max(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_assoc_max
+Native.iec_model_assoc_max(...);
+```
+
+#### `iec_model_conf_ds_max`
+
+Purpose: iec_model_conf_ds_max
+
+```csharp
+// C: uint32_t iec_model_conf_ds_max(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_conf_ds_max
+Native.iec_model_conf_ds_max(...);
+```
+
+#### `iec_model_conf_ds_attr`
+
+Purpose: iec_model_conf_ds_attr
+
+```csharp
+// C: uint32_t iec_model_conf_ds_attr(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_conf_ds_attr
+Native.iec_model_conf_ds_attr(...);
+```
+
+#### `iec_model_dyn_ds_max`
+
+Purpose: iec_model_dyn_ds_max
+
+```csharp
+// C: uint32_t iec_model_dyn_ds_max(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_dyn_ds_max
+Native.iec_model_dyn_ds_max(...);
+```
+
+#### `iec_model_dyn_ds_attr`
+
+Purpose: iec_model_dyn_ds_attr
+
+```csharp
+// C: uint32_t iec_model_dyn_ds_attr(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_dyn_ds_attr
+Native.iec_model_dyn_ds_attr(...);
+```
+
+#### `iec_model_conf_ds_modify`
+
+Purpose: iec_model_conf_ds_modify
+
+```csharp
+// C: int iec_model_conf_ds_modify(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_conf_ds_modify
+Native.iec_model_conf_ds_modify(...);
+```
+
+#### `iec_model_rpt_max`
+
+Purpose: iec_model_rpt_max
+
+```csharp
+// C: uint32_t iec_model_rpt_max(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_rpt_max
+Native.iec_model_rpt_max(...);
+```
+
+#### `iec_model_rpt_max_buf`
+
+Purpose: iec_model_rpt_max_buf
+
+```csharp
+// C: uint32_t iec_model_rpt_max_buf(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_rpt_max_buf
+Native.iec_model_rpt_max_buf(...);
+```
+
+#### `iec_model_rpt_buf_conf`
+
+Purpose: iec_model_rpt_buf_conf
+
+```csharp
+// C: int iec_model_rpt_buf_conf(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_rpt_buf_conf
+Native.iec_model_rpt_buf_conf(...);
+```
+
+#### `iec_model_sv_delivery_conf`
+
+Purpose: iec_model_sv_delivery_conf
+
+```csharp
+// C: int iec_model_sv_delivery_conf(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sv_delivery_conf
+Native.iec_model_sv_delivery_conf(...);
+```
+
+#### `iec_model_sg_conf_resv`
+
+Purpose: iec_model_sg_conf_resv
+
+```csharp
+// C: int iec_model_sg_conf_resv(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sg_conf_resv
+Native.iec_model_sg_conf_resv(...);
+```
+
+#### `iec_model_comm_ipv6`
+
+Purpose: iec_model_comm_ipv6
+
+```csharp
+// C: int iec_model_comm_ipv6(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_comm_ipv6
+Native.iec_model_comm_ipv6(...);
+```
+
+#### `iec_model_file_ftp`
+
+Purpose: iec_model_file_ftp
+
+```csharp
+// C: int iec_model_file_ftp(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_file_ftp
+Native.iec_model_file_ftp(...);
+```
+
+#### `iec_model_file_ftps`
+
+Purpose: iec_model_file_ftps
+
+```csharp
+// C: int iec_model_file_ftps(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_file_ftps
+Native.iec_model_file_ftps(...);
+```
+
+#### `iec_model_client_services`
+
+Purpose: iec_model_client_services
+
+```csharp
+// C: uint32_t iec_model_client_services(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_client_services
+Native.iec_model_client_services(...);
+```
+
+#### `iec_model_client_max_attr`
+
+Purpose: iec_model_client_max_attr
+
+```csharp
+// C: uint32_t iec_model_client_max_attr(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_client_max_attr
+Native.iec_model_client_max_attr(...);
+```
+
+#### `iec_model_client_max_reports`
+
+Purpose: iec_model_client_max_reports
+
+```csharp
+// C: uint32_t iec_model_client_max_reports(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_client_max_reports
+Native.iec_model_client_max_reports(...);
+```
+
+#### `iec_model_client_max_goose`
+
+Purpose: iec_model_client_max_goose
+
+```csharp
+// C: uint32_t iec_model_client_max_goose(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_client_max_goose
+Native.iec_model_client_max_goose(...);
+```
+
+#### `iec_model_client_max_smv`
+
+Purpose: iec_model_client_max_smv
+
+```csharp
+// C: uint32_t iec_model_client_max_smv(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_client_max_smv
+Native.iec_model_client_max_smv(...);
+```
+
+#### `iec_model_sub_goose_max`
+
+Purpose: iec_model_sub_goose_max
+
+```csharp
+// C: uint32_t iec_model_sub_goose_max(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sub_goose_max
+Native.iec_model_sub_goose_max(...);
+```
+
+#### `iec_model_sub_sv_max`
+
+Purpose: iec_model_sub_sv_max
+
+```csharp
+// C: uint32_t iec_model_sub_sv_max(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sub_sv_max
+Native.iec_model_sub_sv_max(...);
+```
+
+#### `iec_model_sigref_max`
+
+Purpose: iec_model_sigref_max
+
+```csharp
+// C: uint32_t iec_model_sigref_max(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sigref_max
+Native.iec_model_sigref_max(...);
+```
+
+#### `iec_model_red_prot`
+
+Purpose: iec_model_red_prot
+
+```csharp
+// C: uint32_t iec_model_red_prot(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_red_prot
+Native.iec_model_red_prot(...);
+```
+
+#### `iec_model_time_sync`
+
+Purpose: iec_model_time_sync
+
+```csharp
+// C: uint32_t iec_model_time_sync(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_time_sync
+Native.iec_model_time_sync(...);
+```
+
+#### `iec_model_goose_kda`
+
+Purpose: iec_model_goose_kda
+
+```csharp
+// C: int iec_model_goose_kda(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_goose_kda
+Native.iec_model_goose_kda(...);
+```
+
+#### `iec_model_sv_kda`
+
+Purpose: iec_model_sv_kda
+
+```csharp
+// C: int iec_model_sv_kda(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sv_kda
+Native.iec_model_sv_kda(...);
+```
+
+#### `iec_model_log_max`
+
+Purpose: iec_model_log_max
+
+```csharp
+// C: uint32_t iec_model_log_max(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_log_max
+Native.iec_model_log_max(...);
+```
+
+#### `iec_model_goose_max`
+
+Purpose: iec_model_goose_max
+
+```csharp
+// C: uint32_t iec_model_goose_max(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_goose_max
+Native.iec_model_goose_max(...);
+```
+
+#### `iec_model_sv_max`
+
+Purpose: iec_model_sv_max
+
+```csharp
+// C: uint32_t iec_model_sv_max(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sv_max
+Native.iec_model_sv_max(...);
+```
+
+#### `iec_model_name_length`
+
+Purpose: iec_model_name_length
+
+```csharp
+// C: uint16_t iec_model_name_length(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_name_length
+Native.iec_model_name_length(...);
+```
+
+#### `iec_model_conf_ln_fix_prefix`
+
+Purpose: iec_model_conf_ln_fix_prefix
+
+```csharp
+// C: int iec_model_conf_ln_fix_prefix(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_conf_ln_fix_prefix
+Native.iec_model_conf_ln_fix_prefix(...);
+```
+
+#### `iec_model_conf_ln_fix_inst`
+
+Purpose: iec_model_conf_ln_fix_inst
+
+```csharp
+// C: int iec_model_conf_ln_fix_inst(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_conf_ln_fix_inst
+Native.iec_model_conf_ln_fix_inst(...);
+```
+
+#### `iec_model_sv_samples_per_sec`
+
+Purpose: iec_model_sv_samples_per_sec
+
+```csharp
+// C: int iec_model_sv_samples_per_sec(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sv_samples_per_sec
+Native.iec_model_sv_samples_per_sec(...);
+```
+
+#### `iec_model_sv_pdc_timestamp`
+
+Purpose: iec_model_sv_pdc_timestamp
+
+```csharp
+// C: int iec_model_sv_pdc_timestamp(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sv_pdc_timestamp
+Native.iec_model_sv_pdc_timestamp(...);
+```
+
+#### `iec_model_sv_synch_src_id`
+
+Purpose: iec_model_sv_synch_src_id
+
+```csharp
+// C: int iec_model_sv_synch_src_id(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sv_synch_src_id
+Native.iec_model_sv_synch_src_id(...);
+```
+
+#### `iec_model_sv_rate_count`
+
+Purpose: iec_model_sv_rate_count
+
+```csharp
+// C: int iec_model_sv_rate_count(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sv_rate_count
+Native.iec_model_sv_rate_count(...);
+```
+
+#### `iec_model_sv_rate_at`
+
+Purpose: iec_model_sv_rate_at
+
+```csharp
+// C: int iec_model_sv_rate_at(const IecModel *model, int index, uint32_t *rate, int *kind);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sv_rate_at
+Native.iec_model_sv_rate_at(...);
+```
+
+#### `iec_model_cb_setting`
+
+Purpose: iec_model_cb_setting
+
+```csharp
+// C: int iec_model_cb_setting(const IecModel *model, int kind);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_cb_setting
+Native.iec_model_cb_setting(...);
+```
+
+#### `iec_model_physconn`
+
+Purpose: iec_model_physconn
+
+```csharp
+// C: int iec_model_physconn(const IecModel *model, char *type, size_t tcap, char *plug, size_t pcap, char *cable, size_t ccap, char *port, size_t ocap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_physconn
+Native.iec_model_physconn(...);
+```
+
+#### `iec_report_clients`
+
+Purpose: iec_report_clients
+
+```csharp
+// C: int iec_report_clients(const IecModel *model, int index, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_report_clients
+Native.iec_report_clients(...);
+```
+
+#### `iec_goose_ied_names`
+
+Purpose: iec_goose_ied_names
+
+```csharp
+// C: int iec_goose_ied_names(const IecModel *model, int index, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_goose_ied_names
+Native.iec_goose_ied_names(...);
+```
+
+#### `iec_sv_ied_names`
+
+Purpose: iec_sv_ied_names
+
+```csharp
+// C: int iec_sv_ied_names(const IecModel *model, int index, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sv_ied_names
+Native.iec_sv_ied_names(...);
+```
+
+#### `iec_sv_sub_count`
+
+Purpose: iec_sv_sub_count
+
+```csharp
+// C: int iec_sv_sub_count(const IecModel *model, int index);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sv_sub_count
+Native.iec_sv_sub_count(...);
+```
+
+#### `iec_sv_sub_at`
+
+Purpose: iec_sv_sub_at
+
+```csharp
+// C: int iec_sv_sub_at(const IecModel *model, int index, int i, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sv_sub_at
+Native.iec_sv_sub_at(...);
+```
+
+#### `iec_model_edition`
+
+Purpose: iec_model_edition
+
+```csharp
+// C: int iec_model_edition(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_edition
+Native.iec_model_edition(...);
+```
+
+#### `iec_model_set_edition`
+
+Purpose: iec_model_set_edition
+
+```csharp
+// C: int iec_model_set_edition(IecModel *model, int edition);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_set_edition
+Native.iec_model_set_edition(...);
+```
+
+#### `iec_model_edition_has`
+
+Purpose: iec_model_edition_has
+
+```csharp
+// C: int iec_model_edition_has(const IecModel *model, int feat);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_edition_has
+Native.iec_model_edition_has(...);
+```
+
+#### `iec_model_scl_ns_version`
+
+Purpose: iec_model_scl_ns_version
+
+```csharp
+// C: const char *iec_model_scl_ns_version(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_scl_ns_version
+Native.iec_model_scl_ns_version(...);
+```
+
+#### `iec_model_scl_ns_revision`
+
+Purpose: iec_model_scl_ns_revision
+
+```csharp
+// C: const char *iec_model_scl_ns_revision(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_scl_ns_revision
+Native.iec_model_scl_ns_revision(...);
+```
+
+#### `iec_model_scl_ns_release`
+
+Purpose: iec_model_scl_ns_release
+
+```csharp
+// C: const char *iec_model_scl_ns_release(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_scl_ns_release
+Native.iec_model_scl_ns_release(...);
+```
+
+#### `iec_model_scl_release`
+
+Purpose: iec_model_scl_release
+
+```csharp
+// C: const char *iec_model_scl_release(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_scl_release
+Native.iec_model_scl_release(...);
+```
+
+#### `iec_model_header_id`
+
+Purpose: iec_model_header_id
+
+```csharp
+// C: const char *iec_model_header_id(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_header_id
+Native.iec_model_header_id(...);
+```
+
+#### `iec_node_set_int64`
+
+Purpose: iec_node_set_int64
+
+```csharp
+// C: int iec_node_set_int64(IecNode *node, int64_t value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_set_int64
+Native.iec_node_set_int64(...);
+```
+
+#### `iec_node_get_int64`
+
+Purpose: iec_node_get_int64
+
+```csharp
+// C: int iec_node_get_int64(const IecNode *node, int64_t *value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_get_int64
+Native.iec_node_get_int64(...);
+```
+
+#### `iec_node_set_uint`
+
+Purpose: iec_node_set_uint
+
+```csharp
+// C: int iec_node_set_uint(IecNode *node, uint32_t value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_set_uint
+Native.iec_node_set_uint(...);
+```
+
+#### `iec_node_get_uint`
+
+Purpose: iec_node_get_uint
+
+```csharp
+// C: int iec_node_get_uint(const IecNode *node, uint32_t *value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_get_uint
+Native.iec_node_get_uint(...);
+```
+
+#### `iec_node_set_uint64`
+
+Purpose: iec_node_set_uint64
+
+```csharp
+// C: int iec_node_set_uint64(IecNode *node, uint64_t value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_set_uint64
+Native.iec_node_set_uint64(...);
+```
+
+#### `iec_node_get_uint64`
+
+Purpose: iec_node_get_uint64
+
+```csharp
+// C: int iec_node_get_uint64(const IecNode *node, uint64_t *value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_get_uint64
+Native.iec_node_get_uint64(...);
+```
+
+#### `iec_node_set_double`
+
+Purpose: iec_node_set_double
+
+```csharp
+// C: int iec_node_set_double(IecNode *node, double value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_set_double
+Native.iec_node_set_double(...);
+```
+
+#### `iec_node_get_double`
+
+Purpose: iec_node_get_double
+
+```csharp
+// C: int iec_node_get_double(const IecNode *node, double *value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_get_double
+Native.iec_node_get_double(...);
+```
+
+#### `iec_node_set_utf8`
+
+Purpose: iec_node_set_utf8
+
+```csharp
+// C: int iec_node_set_utf8(IecNode *node, const char *text);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_set_utf8
+Native.iec_node_set_utf8(...);
+```
+
+#### `iec_node_get_utf8`
+
+Purpose: iec_node_get_utf8
+
+```csharp
+// C: int iec_node_get_utf8(const IecNode *node, char *dst, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_get_utf8
+Native.iec_node_get_utf8(...);
+```
+
+#### `iec_node_set_btime`
+
+Purpose: iec_node_set_btime
+
+```csharp
+// C: int iec_node_set_btime(IecNode *node, const uint8_t btime[6]);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_set_btime
+Native.iec_node_set_btime(...);
+```
+
+#### `iec_node_get_btime`
+
+Purpose: iec_node_get_btime
+
+```csharp
+// C: int iec_node_get_btime(const IecNode *node, uint8_t btime[6]);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_get_btime
+Native.iec_node_get_btime(...);
+```
+
+#### `iec_node_substitute_float`
+
+Purpose: iec_node_substitute_float
+
+```csharp
+// C: int iec_node_substitute_float(IecNode *node, int enabled, float value, uint16_t quality);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_substitute_float
+Native.iec_node_substitute_float(...);
+```
+
+#### `iec_node_substitute_vis`
+
+Purpose: iec_node_substitute_vis
+
+```csharp
+// C: int iec_node_substitute_vis(IecNode *node, int enabled, const char *text, uint16_t quality);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_substitute_vis
+Native.iec_node_substitute_vis(...);
+```
+
+#### `iec_node_substitute_uint`
+
+Purpose: iec_node_substitute_uint
+
+```csharp
+// C: int iec_node_substitute_uint(IecNode *node, int enabled, uint32_t value, uint16_t quality);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_substitute_uint
+Native.iec_node_substitute_uint(...);
+```
+
+#### `iec_node_sub_on`
+
+Purpose: iec_node_sub_on
+
+```csharp
+// C: int iec_node_sub_on(const IecNode *node);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_sub_on
+Native.iec_node_sub_on(...);
+```
+
+#### `iec_node_sub_quality`
+
+Purpose: iec_node_sub_quality
+
+```csharp
+// C: int iec_node_sub_quality(const IecNode *node, uint16_t *quality);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_sub_quality
+Native.iec_node_sub_quality(...);
+```
+
+#### `iec_node_saddr`
+
+Purpose: iec_node_saddr
+
+```csharp
+// C: const char *iec_node_saddr(const IecNode *node);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_node_saddr
+Native.iec_node_saddr(...);
+```
+
+#### `iec_model_sim_active`
+
+Purpose: iec_model_sim_active
+
+```csharp
+// C: int iec_model_sim_active(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_sim_active
+Native.iec_model_sim_active(...);
+```
+
+#### `iec_watch_refresh`
+
+Purpose: iec_watch_refresh
+
+```csharp
+// C: void iec_watch_refresh(IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_watch_refresh
+Native.iec_watch_refresh(...);
+```
+
+#### `iec_control_select_value`
+
+Purpose: iec_control_select_value
+
+```csharp
+// C: int iec_control_select_value(IecModel *model, const char *ref, const IecCtlCmd *cmd, int *add_cause);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_control_select_value
+Native.iec_control_select_value(...);
+```
+
+#### `iec_control_count`
+
+Purpose: iec_control_count
+
+```csharp
+// C: int iec_control_count(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_control_count
+Native.iec_control_count(...);
+```
+
+#### `iec_control_ref`
+
+Purpose: iec_control_ref
+
+```csharp
+// C: int iec_control_ref(const IecModel *model, int index, char *ref, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_control_ref
+Native.iec_control_ref(...);
+```
+
+#### `iec_control_selected`
+
+Purpose: iec_control_selected
+
+```csharp
+// C: int iec_control_selected(const IecModel *model, const char *ref, int *selected, uint32_t *owner);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_control_selected
+Native.iec_control_selected(...);
+```
+
+#### `iec_control_remain_ms`
+
+Purpose: iec_control_remain_ms
+
+```csharp
+// C: int iec_control_remain_ms(const IecModel *model, const char *ref);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_control_remain_ms
+Native.iec_control_remain_ms(...);
+```
+
+#### `iec_control_timed`
+
+Purpose: iec_control_timed
+
+```csharp
+// C: int iec_control_timed(const IecModel *model, const char *ref, int *pending);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_control_timed
+Native.iec_control_timed(...);
+```
+
+#### `iec_control_oper_tm`
+
+Purpose: iec_control_oper_tm
+
+```csharp
+// C: int iec_control_oper_tm(const IecModel *model, const char *ref, uint8_t oper_tm[8]);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_control_oper_tm
+Native.iec_control_oper_tm(...);
+```
+
+#### `iec_control_timed_remain_s`
+
+Purpose: iec_control_timed_remain_s
+
+```csharp
+// C: int iec_control_timed_remain_s(const IecModel *model, const char *ref);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_control_timed_remain_s
+Native.iec_control_timed_remain_s(...);
+```
+
+#### `iec_control_model`
+
+Purpose: iec_control_model
+
+```csharp
+// C: int iec_control_model(const IecModel *model, const char *ref, int *ctl_model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_control_model
+Native.iec_control_model(...);
+```
+
+#### `iec_model_ld_mod`
+
+Purpose: iec_model_ld_mod
+
+```csharp
+// C: int iec_model_ld_mod(const IecModel *model, const char *domain);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ld_mod
+Native.iec_model_ld_mod(...);
+```
+
+#### `iec_model_ld_health`
+
+Purpose: iec_model_ld_health
+
+```csharp
+// C: int iec_model_ld_health(const IecModel *model, const char *domain);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_model_ld_health
+Native.iec_model_ld_health(...);
+```
+
+#### `iec_sg_set_float`
+
+Purpose: iec_sg_set_float
+
+```csharp
+// C: int iec_sg_set_float(IecModel *model, const char *ref, float value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_set_float
+Native.iec_sg_set_float(...);
+```
+
+#### `iec_sg_set_vis`
+
+Purpose: iec_sg_set_vis
+
+```csharp
+// C: int iec_sg_set_vis(IecModel *model, const char *ref, const char *text);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_set_vis
+Native.iec_sg_set_vis(...);
+```
+
+#### `iec_sg_set_uint`
+
+Purpose: iec_sg_set_uint
+
+```csharp
+// C: int iec_sg_set_uint(IecModel *model, const char *ref, uint32_t value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_set_uint
+Native.iec_sg_set_uint(...);
+```
+
+#### `iec_sg_set_bitstr_bytes`
+
+Purpose: iec_sg_set_bitstr_bytes
+
+```csharp
+// C: int iec_sg_set_bitstr_bytes(IecModel *model, const char *ref, const uint8_t *bytes, int bit_len);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_set_bitstr_bytes
+Native.iec_sg_set_bitstr_bytes(...);
+```
+
+#### `iec_sg_get_int`
+
+Purpose: iec_sg_get_int
+
+```csharp
+// C: int iec_sg_get_int(const IecModel *model, const char *ref, int32_t *value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_int
+Native.iec_sg_get_int(...);
+```
+
+#### `iec_sg_get_float`
+
+Purpose: iec_sg_get_float
+
+```csharp
+// C: int iec_sg_get_float(const IecModel *model, const char *ref, float *value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_float
+Native.iec_sg_get_float(...);
+```
+
+#### `iec_sg_get_vis`
+
+Purpose: iec_sg_get_vis
+
+```csharp
+// C: int iec_sg_get_vis(const IecModel *model, const char *ref, char *dst, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_vis
+Native.iec_sg_get_vis(...);
+```
+
+#### `iec_sg_get_uint`
+
+Purpose: iec_sg_get_uint
+
+```csharp
+// C: int iec_sg_get_uint(const IecModel *model, const char *ref, uint32_t *value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_uint
+Native.iec_sg_get_uint(...);
+```
+
+#### `iec_sg_get_int64`
+
+Purpose: iec_sg_get_int64
+
+```csharp
+// C: int iec_sg_get_int64(const IecModel *model, const char *ref, int64_t *value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_int64
+Native.iec_sg_get_int64(...);
+```
+
+#### `iec_sg_get_uint64`
+
+Purpose: iec_sg_get_uint64
+
+```csharp
+// C: int iec_sg_get_uint64(const IecModel *model, const char *ref, uint64_t *value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_uint64
+Native.iec_sg_get_uint64(...);
+```
+
+#### `iec_sg_get_double`
+
+Purpose: iec_sg_get_double
+
+```csharp
+// C: int iec_sg_get_double(const IecModel *model, const char *ref, double *value);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_double
+Native.iec_sg_get_double(...);
+```
+
+#### `iec_sg_get_utf8`
+
+Purpose: iec_sg_get_utf8
+
+```csharp
+// C: int iec_sg_get_utf8(const IecModel *model, const char *ref, char *dst, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_utf8
+Native.iec_sg_get_utf8(...);
+```
+
+#### `iec_sg_get_utc`
+
+Purpose: iec_sg_get_utc
+
+```csharp
+// C: int iec_sg_get_utc(const IecModel *model, const char *ref, uint8_t utc[8]);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_utc
+Native.iec_sg_get_utc(...);
+```
+
+#### `iec_sg_get_octet`
+
+Purpose: iec_sg_get_octet
+
+```csharp
+// C: int iec_sg_get_octet(const IecModel *model, const char *ref, uint8_t *dst, size_t cap, size_t *out_n);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_octet
+Native.iec_sg_get_octet(...);
+```
+
+#### `iec_sg_get_int128`
+
+Purpose: iec_sg_get_int128
+
+```csharp
+// C: int iec_sg_get_int128(const IecModel *model, const char *ref, uint8_t be[16]);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_int128
+Native.iec_sg_get_int128(...);
+```
+
+#### `iec_sg_get_uint128`
+
+Purpose: iec_sg_get_uint128
+
+```csharp
+// C: int iec_sg_get_uint128(const IecModel *model, const char *ref, uint8_t be[16]);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_uint128
+Native.iec_sg_get_uint128(...);
+```
+
+#### `iec_sg_get_bitstr`
+
+Purpose: iec_sg_get_bitstr
+
+```csharp
+// C: int iec_sg_get_bitstr(const IecModel *model, const char *ref, uint32_t *bits, int *bit_len);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_bitstr
+Native.iec_sg_get_bitstr(...);
+```
+
+#### `iec_sg_get_bitstr_bytes`
+
+Purpose: iec_sg_get_bitstr_bytes
+
+```csharp
+// C: int iec_sg_get_bitstr_bytes(const IecModel *model, const char *ref, uint8_t *dst, size_t cap, int *bit_len);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sg_get_bitstr_bytes
+Native.iec_sg_get_bitstr_bytes(...);
+```
+
+#### `iec_report_client_count`
+
+Purpose: iec_report_client_count
+
+```csharp
+// C: int iec_report_client_count(const IecModel *model, int index);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_report_client_count
+Native.iec_report_client_count(...);
+```
+
+#### `iec_report_client_at`
+
+Purpose: iec_report_client_at
+
+```csharp
+// C: int iec_report_client_at(const IecModel *model, int index, int i, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_report_client_at
+Native.iec_report_client_at(...);
+```
+
+#### `iec_report_set_resv_excl`
+
+Purpose: iec_report_set_resv_excl
+
+```csharp
+// C: int iec_report_set_resv_excl(IecModel *model, int index, int exclusive);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_report_set_resv_excl
+Native.iec_report_set_resv_excl(...);
+```
+
+#### `iec_report_buf_cap`
+
+Purpose: iec_report_buf_cap
+
+```csharp
+// C: int iec_report_buf_cap(const IecModel *model, int index);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_report_buf_cap
+Native.iec_report_buf_cap(...);
+```
+
+#### `iec_report_inclusion`
+
+Purpose: iec_report_inclusion
+
+```csharp
+// C: int iec_report_inclusion(const uint8_t *pdu, size_t len, uint8_t *bits, size_t cap, int *nbits);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_report_inclusion
+Native.iec_report_inclusion(...);
+```
+
+#### `iec_report_reason`
+
+Purpose: iec_report_reason
+
+```csharp
+// C: int iec_report_reason(const uint8_t *pdu, size_t len, uint8_t *reason, size_t cap, int *nmem);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_report_reason
+Native.iec_report_reason(...);
+```
+
+#### `iec_report_reasm`
+
+Purpose: Append one report segment into the caller buffer
+
+```csharp
+// C: int iec_report_reasm(IecRptPdu *acc, uint8_t *data, size_t cap, size_t *data_len, const uint8_t *pdu, size_t len);
+Native.iec_report_reasm(...);
+```
+
+#### `iec_goose_element`
+
+Purpose: iec_goose_element
+
+```csharp
+// C: int iec_goose_element(const IecModel *model, const char *domain, const char *gocb, const char *member, int *index);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_goose_element
+Native.iec_goose_element(...);
+```
+
+#### `iec_goose_sub_count`
+
+Purpose: iec_goose_sub_count
+
+```csharp
+// C: int iec_goose_sub_count(const IecModel *model, int index);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_goose_sub_count
+Native.iec_goose_sub_count(...);
+```
+
+#### `iec_goose_sub_at`
+
+Purpose: iec_goose_sub_at
+
+```csharp
+// C: int iec_goose_sub_at(const IecModel *model, int index, int i, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_goose_sub_at
+Native.iec_goose_sub_at(...);
+```
+
+#### `iec_sv_ref`
+
+Purpose: iec_sv_ref
+
+```csharp
+// C: int iec_sv_ref(const IecModel *model, const char *domain, const char *svcb, int index, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sv_ref
+Native.iec_sv_ref(...);
+```
+
+#### `iec_sv_element`
+
+Purpose: iec_sv_element
+
+```csharp
+// C: int iec_sv_element(const IecModel *model, const char *domain, const char *svcb, const char *member, int *index);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sv_element
+Native.iec_sv_element(...);
+```
+
+#### `iec_sv_set_opt`
+
+Purpose: iec_sv_set_opt
+
+```csharp
+// C: int iec_sv_set_opt(IecModel *model, int index, uint32_t opt);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sv_set_opt
+Native.iec_sv_set_opt(...);
+```
+
+#### `iec_sv_set_qinq`
+
+Purpose: iec_sv_set_qinq
+
+```csharp
+// C: int iec_sv_set_qinq(IecModel *model, int index, uint16_t outer);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sv_set_qinq
+Native.iec_sv_set_qinq(...);
+```
+
+#### `iec_goose_set_qinq`
+
+Purpose: iec_goose_set_qinq
+
+```csharp
+// C: int iec_goose_set_qinq(IecModel *model, int index, uint16_t outer);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_goose_set_qinq
+Native.iec_goose_set_qinq(...);
+```
+
+#### `iec_sv_qinq`
+
+Purpose: iec_sv_qinq
+
+```csharp
+// C: int iec_sv_qinq(const IecModel *model, int index, uint16_t *outer);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sv_qinq
+Native.iec_sv_qinq(...);
+```
+
+#### `iec_goose_qinq`
+
+Purpose: iec_goose_qinq
+
+```csharp
+// C: int iec_goose_qinq(const IecModel *model, int index, uint16_t *outer);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_goose_qinq
+Native.iec_goose_qinq(...);
+```
+
+#### `iec_goose_fixed`
+
+Purpose: iec_goose_fixed
+
+```csharp
+// C: int iec_goose_fixed(const IecModel *model, int index);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_goose_fixed
+Native.iec_goose_fixed(...);
+```
+
+#### `iec_sv_fixed`
+
+Purpose: iec_sv_fixed
+
+```csharp
+// C: int iec_sv_fixed(const IecModel *model, int index);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_sv_fixed
+Native.iec_sv_fixed(...);
+```
+
+#### `iec_log_vars`
+
+Purpose: iec_log_vars
+
+```csharp
+// C: int iec_log_vars(const IecModel *model, const char *name, uint8_t *dst, size_t cap, size_t *out_len);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_log_vars
+Native.iec_log_vars(...);
+```
+
+#### `iec_log_after`
+
+Purpose: iec_log_after
+
+```csharp
+// C: int iec_log_after(const IecModel *model, const char *name, const uint8_t *entry, size_t n, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_log_after
+Native.iec_log_after(...);
+```
+
+#### `iec_log_by_time`
+
+Purpose: iec_log_by_time
+
+```csharp
+// C: int iec_log_by_time(const IecModel *model, const char *name, uint32_t start_ms, uint32_t stop_ms, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_log_by_time
+Native.iec_log_by_time(...);
+```
+
+#### `iec_log_names`
+
+Purpose: iec_log_names
+
+```csharp
+// C: int iec_log_names(const IecModel *model, char *buf, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_log_names
+Native.iec_log_names(...);
+```
+
+#### `iec_file_count`
+
+Purpose: iec_file_count
+
+```csharp
+// C: int iec_file_count(const IecModel *model);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_file_count
+Native.iec_file_count(...);
+```
+
+#### `iec_file_name`
+
+Purpose: iec_file_name
+
+```csharp
+// C: int iec_file_name(const IecModel *model, int index, char *name, size_t cap);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_file_name
+Native.iec_file_name(...);
+```
+
+#### `iec_file_attr`
+
+Purpose: iec_file_attr
+
+```csharp
+// C: int iec_file_attr(const IecModel *model, const char *name, uint32_t *size, uint32_t *mtime);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_file_attr
+Native.iec_file_attr(...);
+```
+
+#### `iec_file_obtain`
+
+Purpose: iec_file_obtain
+
+```csharp
+// C: int iec_file_obtain(IecModel *model, const char *source, const char *dest);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_file_obtain
+Native.iec_file_obtain(...);
+```
+
+#### `iec_model_set_file_chunk`
+
+Purpose: Set the FileRead chunk limit; 0 restores 4096.
+
+```csharp
+// C: int iec_model_set_file_chunk(IecModel *model, size_t n);
+Native.iec_model_set_file_chunk(...);
+```
+
+#### `iec_model_file_chunk`
+
+Purpose: Current FileRead chunk length. A NULL model returns 4096.
+
+```csharp
+// C: size_t iec_model_file_chunk(const IecModel *model);
+Native.iec_model_file_chunk(...);
+```
+
+#### `iec_model_set_obtain_queue`
+
+Purpose: Whether ObtainFile queues when busy. Default off; a busy request still returns DENIED.
+
+```csharp
+// C: int iec_model_set_obtain_queue(IecModel *model, int on);
+Native.iec_model_set_obtain_queue(...);
+```
+
+#### `iec_model_obtain_queue`
+
+Purpose: Whether ObtainFile queueing is on.
+
+```csharp
+// C: int iec_model_obtain_queue(const IecModel *model);
+Native.iec_model_obtain_queue(...);
+```
+
+#### `iec_server_abort`
+
+Purpose: iec_server_abort
+
+```csharp
+// C: int iec_server_abort(IecServer *server, uint32_t conn_id);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_server_abort
+Native.iec_server_abort(...);
+```
+
+#### `iec_client_set_edition`
+
+Purpose: iec_client_set_edition
+
+```csharp
+// C: int iec_client_set_edition(IecClient *client, int edition);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_set_edition
+Native.iec_client_set_edition(...);
+```
+
+#### `iec_client_edition`
+
+Purpose: iec_client_edition
+
+```csharp
+// C: int iec_client_edition(const IecClient *client);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_edition
+Native.iec_client_edition(...);
+```
+
+#### `iec_client_edition_name`
+
+Purpose: iec_client_edition_name
+
+```csharp
+// C: const char *iec_client_edition_name(const IecClient *client);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_edition_name
+Native.iec_client_edition_name(...);
+```
+
+#### `iec_client_read_alt`
+
+Purpose: iec_client_read_alt
+
+```csharp
+// C: int iec_client_read_alt(IecClient *client, const char *domain, const char *item, int index, const char *comp, uint8_t *dst, size_t cap, size_t *out_len);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_read_alt
+Native.iec_client_read_alt(...);
+```
+
+#### `iec_client_write_alt`
+
+Purpose: iec_client_write_alt
+
+```csharp
+// C: int iec_client_write_alt(IecClient *client, const char *domain, const char *item, int index, const char *comp, const uint8_t *val, size_t n);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_write_alt
+Native.iec_client_write_alt(...);
+```
+
+#### `iec_client_parse_report`
+
+Purpose: iec_client_parse_report
+
+```csharp
+// C: int iec_client_parse_report(IecClient *client, IecRptPdu *out, uint8_t *data, size_t cap, size_t *data_len);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_parse_report
+Native.iec_client_parse_report(...);
+```
+
+#### `iec_client_write_control_cmd`
+
+Purpose: iec_client_write_control_cmd
+
+```csharp
+// C: int iec_client_write_control_cmd(IecClient *client, const char *domain, const char *item, const IecCtlCmd *cmd);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_write_control_cmd
+Native.iec_client_write_control_cmd(...);
+```
+
+#### `iec_client_report_intgpd`
+
+Purpose: iec_client_report_intgpd
+
+```csharp
+// C: int iec_client_report_intgpd(IecClient *client, const char *domain, const char *item, uint32_t ms);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_report_intgpd
+Native.iec_client_report_intgpd(...);
+```
+
+#### `iec_client_report_datset`
+
+Purpose: iec_client_report_datset
+
+```csharp
+// C: int iec_client_report_datset(IecClient *client, const char *domain, const char *item, const char *datset);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_report_datset
+Native.iec_client_report_datset(...);
+```
+
+#### `iec_client_gocb_maxtime`
+
+Purpose: iec_client_gocb_maxtime
+
+```csharp
+// C: int iec_client_gocb_maxtime(IecClient *client, const char *domain, const char *item, uint32_t ms);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_gocb_maxtime
+Native.iec_client_gocb_maxtime(...);
+```
+
+#### `iec_client_gocb_datset`
+
+Purpose: iec_client_gocb_datset
+
+```csharp
+// C: int iec_client_gocb_datset(IecClient *client, const char *domain, const char *item, const char *datset);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_gocb_datset
+Native.iec_client_gocb_datset(...);
+```
+
+#### `iec_client_svcb_smpmod`
+
+Purpose: iec_client_svcb_smpmod
+
+```csharp
+// C: int iec_client_svcb_smpmod(IecClient *client, const char *domain, const char *item, uint32_t mod);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_svcb_smpmod
+Native.iec_client_svcb_smpmod(...);
+```
+
+#### `iec_client_svcb_smpsynch`
+
+Purpose: iec_client_svcb_smpsynch
+
+```csharp
+// C: int iec_client_svcb_smpsynch(IecClient *client, const char *domain, const char *item, uint32_t synch);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_svcb_smpsynch
+Native.iec_client_svcb_smpsynch(...);
+```
+
+#### `iec_client_svcb_noasdu`
+
+Purpose: iec_client_svcb_noasdu
+
+```csharp
+// C: int iec_client_svcb_noasdu(IecClient *client, const char *domain, const char *item, uint32_t n);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_svcb_noasdu
+Native.iec_client_svcb_noasdu(...);
+```
+
+#### `iec_client_svcb_optflds`
+
+Purpose: iec_client_svcb_optflds
+
+```csharp
+// C: int iec_client_svcb_optflds(IecClient *client, const char *domain, const char *item, uint32_t bits);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_svcb_optflds
+Native.iec_client_svcb_optflds(...);
+```
+
+#### `iec_client_svcb_fixed`
+
+Purpose: iec_client_svcb_fixed
+
+```csharp
+// C: int iec_client_svcb_fixed(IecClient *client, const char *domain, const char *item, int enable);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_svcb_fixed
+Native.iec_client_svcb_fixed(...);
+```
+
+#### `iec_client_svcb_datset`
+
+Purpose: iec_client_svcb_datset
+
+```csharp
+// C: int iec_client_svcb_datset(IecClient *client, const char *domain, const char *item, const char *datset);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_svcb_datset
+Native.iec_client_svcb_datset(...);
+```
+
+#### `iec_client_lcb_intgpd`
+
+Purpose: iec_client_lcb_intgpd
+
+```csharp
+// C: int iec_client_lcb_intgpd(IecClient *client, const char *domain, const char *item, uint32_t ms);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_lcb_intgpd
+Native.iec_client_lcb_intgpd(...);
+```
+
+#### `iec_client_lcb_buftm`
+
+Purpose: iec_client_lcb_buftm
+
+```csharp
+// C: int iec_client_lcb_buftm(IecClient *client, const char *domain, const char *item, uint32_t ms);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_lcb_buftm
+Native.iec_client_lcb_buftm(...);
+```
+
+#### `iec_client_cb_reserved`
+
+Purpose: iec_client_cb_reserved
+
+```csharp
+// C: int iec_client_cb_reserved(IecClient *client, const char *domain, const char *item, int32_t *resv_tms);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_cb_reserved
+Native.iec_client_cb_reserved(...);
+```
+
+#### `iec_client_read_phyaddr`
+
+Purpose: iec_client_read_phyaddr
+
+```csharp
+// C: int iec_client_read_phyaddr(IecClient *client, const char *domain, const char *item, uint8_t mac[6], uint8_t *prio, uint16_t *vlan, uint16_t *appid);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_read_phyaddr
+Native.iec_client_read_phyaddr(...);
+```
+
+#### `iec_client_write_phyaddr`
+
+Purpose: iec_client_write_phyaddr
+
+```csharp
+// C: int iec_client_write_phyaddr(IecClient *client, const char *domain, const char *item, const uint8_t mac[6], uint8_t prio, uint16_t vlan, uint16_t appid);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_write_phyaddr
+Native.iec_client_write_phyaddr(...);
+```
+
+#### `iec_client_log_vars`
+
+Purpose: iec_client_log_vars
+
+```csharp
+// C: int iec_client_log_vars(IecClient *client, const char *journal, uint8_t *dst, size_t cap, size_t *out_len);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_client_log_vars
+Native.iec_client_log_vars(...);
+```
+
+#### `iec_edition_ns`
+
+Purpose: iec_edition_ns
+
+```csharp
+// C: const char *iec_edition_ns(int edition);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_ns
+Native.iec_edition_ns(...);
+```
+
+#### `iec_edition_from_scl`
+
+Purpose: iec_edition_from_scl
+
+```csharp
+// C: int iec_edition_from_scl(const char *version, const char *revision, const char *release);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_from_scl
+Native.iec_edition_from_scl(...);
+```
+
+#### `iec_edition_allows`
+
+Purpose: iec_edition_allows
+
+```csharp
+// C: int iec_edition_allows(int edition, int need);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_allows
+Native.iec_edition_allows(...);
+```
+
+#### `iec_edition_has`
+
+Purpose: iec_edition_has
+
+```csharp
+// C: int iec_edition_has(int edition, int feat);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_has
+Native.iec_edition_has(...);
+```
+
+#### `iec_edition_feat_name`
+
+Purpose: iec_edition_feat_name
+
+```csharp
+// C: const char *iec_edition_feat_name(int feat);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_feat_name
+Native.iec_edition_feat_name(...);
+```
+
+#### `iec_edition_features`
+
+Purpose: iec_edition_features
+
+```csharp
+// C: const char *iec_edition_features(int edition);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_features
+Native.iec_edition_features(...);
+```
+
+#### `iec_edition_count`
+
+Purpose: iec_edition_count
+
+```csharp
+// C: int iec_edition_count(void);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_count
+Native.iec_edition_count(...);
+```
+
+#### `iec_edition_at`
+
+Purpose: iec_edition_at
+
+```csharp
+// C: int iec_edition_at(int index);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_at
+Native.iec_edition_at(...);
+```
+
+#### `iec_edition_names`
+
+Purpose: iec_edition_names
+
+```csharp
+// C: const char *iec_edition_names(void);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_names
+Native.iec_edition_names(...);
+```
+
+#### `iec_edition_backward_ok`
+
+Purpose: iec_edition_backward_ok
+
+```csharp
+// C: int iec_edition_backward_ok(void);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_backward_ok
+Native.iec_edition_backward_ok(...);
+```
+
+#### `iec_edition_mms_superset`
+
+Purpose: iec_edition_mms_superset
+
+```csharp
+// C: int iec_edition_mms_superset(int newer, int older);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_mms_superset
+Native.iec_edition_mms_superset(...);
+```
+
+#### `iec_edition_wire_compat`
+
+Purpose: iec_edition_wire_compat
+
+```csharp
+// C: int iec_edition_wire_compat(int a, int b);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_edition_wire_compat
+Native.iec_edition_wire_compat(...);
+```
+
+#### `iec_eth_apdu_qinq`
+
+Purpose: iec_eth_apdu_qinq
+
+```csharp
+// C: size_t iec_eth_apdu_qinq(uint8_t *frame, size_t cap, const uint8_t dst[6], const uint8_t src[6], int vlan, uint8_t prio, uint16_t vlan_id, uint16_t vlan_outer, uint16_t etype, uint16_t appid, const uint8_t *apdu, size_t apdu_len, int sim);
+[DllImport("iec61850", CallingConvention = CallingConvention.Cdecl)]
+// see Program.cs Native.iec_eth_apdu_qinq
+Native.iec_eth_apdu_qinq(...);
+```
+

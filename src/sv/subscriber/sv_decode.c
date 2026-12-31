@@ -1,5 +1,5 @@
 /* sv.c：解码、解包与订阅应用。 */
-/* 把一个 ASDU 的标签填进 out。不认识的标签失败。缺 svID/smpCnt/confRev/seqData 或半截失败。
+/* 把一个 ASDU 的标签填进 out。未知可选标签跳过。缺 svID/smpCnt/confRev/smpSynch/seqData 或半截失败。
    p/n ASDU 内容；out 输出。 */
 static int fill_asdu(const uint8_t *p, size_t n, IecSvAsdu *out) {
   IecRd rd;
@@ -70,11 +70,11 @@ static int fill_asdu(const uint8_t *p, size_t n, IecSvAsdu *out) {
       out->has_gm = 1;
       got_gm = 1;
     } else {
-      return -1; /* ASDU 里不认识的标签失败 */
+      (void)tag; /* 未知可选标签跳过，便于以后扩展 */
     }
   }
   if (rd.off != rd.n) return -1; /* ASDU 里半截 TLV */
-  if (!got_id || !got_cnt || !got_seq || !got_conf) return -1; /* svID/smpCnt/confRev/seqData 缺一不可 */
+  if (!got_id || !got_cnt || !got_seq || !got_conf || !got_syn) return -1; /* svID/smpCnt/confRev/smpSynch/seqData 缺一不可 */
   return 0;
 }
 
@@ -114,7 +114,7 @@ int iec_sv_decode_n(const uint8_t *frame, size_t len, IecSvAsdu *asdu, int max, 
       saw_sec = 1;
       continue; /* security [1] 本库不解析 */
     }
-    if (tag != IEC_SV_SEQASDU) return IEC_ERR_PARSE; /* savPdu 里不认识的标签失败 */
+    if (tag != IEC_SV_SEQASDU) continue; /* savPdu 未知可选标签跳过 */
     if (saw_seq) return IEC_ERR_PARSE; /* sequence-of-ASDU 只能出现一次 */
     seq.p = val;
     seq.n = n;
@@ -380,21 +380,50 @@ static int unpack_sample(IecSvCb *s, const uint8_t *p, size_t n) {
 }
 
 /* ExtRef 是否按采样值订阅这一帧。无 serviceType 时必须 srcCBName 对上 SvCB，以免 GOOSE 虚端子被写坏。 */
-static int ext_sv_match(const IecExtRef *e, const char *svid, uint16_t appid, uint32_t conf_rev, const IecSvCb *sv) {
+static int ext_sv_match(const IecExtRef *e, const char *svid, uint16_t appid, uint32_t conf_rev, const IecSvCb *sv,
+                        const char *peer_cb) {
   if (!e) return 0;
   if (e->svc[0]) {
     if (strcmp(e->svc, "SMV") != 0) return 0;
   } else {
-    if (!e->cb[0] || !sv || !sv->name || strcmp(sv->name, e->cb) != 0) return 0;
+    if (!e->cb[0] || ((!sv || !sv->name || strcmp(sv->name, e->cb) != 0) && (!peer_cb || strcmp(peer_cb, e->cb) != 0)))
+      return 0;
   }
   if (e->cb[0]) {
     if (!svid || (!strstr(svid, e->cb) && strcmp(svid, e->cb) != 0)) {
-      if (!sv || !sv->name || strcmp(sv->name, e->cb) != 0) return 0;
+      if ((!sv || !sv->name || strcmp(sv->name, e->cb) != 0) && (!peer_cb || strcmp(peer_cb, e->cb) != 0)) return 0;
     }
   }
   if (e->appid && e->appid != appid) return 0;
   if (e->conf_rev && e->conf_rev != conf_rev) return 0;
   return 1;
+}
+
+/* 按对端数据集走完 seqData，并把命中的 ExtRef 叶子写进去。 */
+static int unpack_sub_ext(IecSubCb *sub, IecExtRef *e, const uint8_t *p, size_t n) {
+  IecSvCb fake;
+  size_t o = 0;
+  int mi, hit = 0;
+  if (!sub || !e || !e->dst || !p) return -1;
+  memset(&fake, 0, sizeof(fake));
+  fake.le92 = sub->le92;
+  for (mi = 0; mi < sub->nmem; mi++) {
+    size_t used = iec_sub_pack_len(&sub->mem[mi], sub->le92);
+    if (o > n) return -1;
+    if (!used) {
+      unpack_node(&fake, e->dst, p + o, n - o, &used, 0, e->dst->fc[0] ? e->dst->fc : NULL);
+    }
+    if (!used) return -1;
+    if (!hit && iec_sub_mem_hits(e, &sub->mem[mi])) {
+      size_t w = 0;
+      unpack_node(&fake, e->dst, p + o, n - o, &w, 1, e->dst->fc[0] ? e->dst->fc : NULL);
+      if (!w) return -1;
+      hit = 1;
+    }
+    o += used;
+  }
+  if (o != n) return -1;
+  return hit ? 0 : 1; /* 1 表示这帧对得上数据集，但本条 ExtRef 没有命中成员 */
 }
 
 /* 取出采样值帧里的采样数据块。 */
@@ -418,6 +447,7 @@ int iec_sv_apply(IecModel *model, const uint8_t *frame, size_t len) {
   uint16_t appid = 0;
   int sim_hdr = 0;
   IecSvCb *sv = NULL;
+  IecSubCb *sub = NULL;
   if (!model || !frame) {
    iec_model_unlock(model);
    return IEC_ERR_ARG;
@@ -439,6 +469,10 @@ int iec_sv_apply(IecModel *model, const uint8_t *frame, size_t len) {
    return IEC_OK;
  }
 
+  if (iec_l2_need_ok(model, 1) != IEC_OK) {
+    iec_model_unlock(model);
+    return IEC_ERR_STATE; /* SCL 要求签名/加密，但还没设密钥 */
+  }
   if (iec_sec_l2_on(model, 1) && iec_sec_l2_check(frame, len, IEC_ETH_SV) == 0) {
     iec_model_unlock(model);
     return IEC_ERR_PARSE; /* 本端已开 62351-6 时，无签名帧不收 */
@@ -457,6 +491,7 @@ int iec_sv_apply(IecModel *model, const uint8_t *frame, size_t len) {
   for (ai = 0; ai < nasdu; ai++) {
     IecSvAsdu *a = &asdu[ai];
     sv = NULL;
+    sub = NULL;
     for (i = 0; i < model->nsv; i++) {
       IecSvCb *s = &model->svs[i];
       if (a->svid[0] && s->sv_id[0] && strcmp(s->sv_id, a->svid) != 0) continue;
@@ -479,9 +514,24 @@ int iec_sv_apply(IecModel *model, const uint8_t *frame, size_t len) {
       }
       break;
     }
+    if (!sv) {
+      sub = iec_sub_find(model, 1, a->svid, appid, a->conf_rev);
+      if (sub) {
+        if (sub->rx_seen) {
+          uint16_t expect = (uint16_t)(sub->rx_smp + 1u);
+          if (a->smp_cnt != expect) sub->rx_lost = 1;
+        }
+        sub->rx_smp = a->smp_cnt;
+        sub->rx_ms = model->now_ms;
+        sub->rx_live = 1;
+        sub->rx_sim = sim_hdr ? 1 : 0;
+        sub->rx_conf_rev = a->conf_rev;
+        sub->rx_seen = 1;
+      }
+    }
     for (ei = 0; ei < model->nref; ei++) {
       IecExtRef *e = &model->ext[ei];
-      if (!ext_sv_match(e, a->svid, appid, a->conf_rev, sv) || !e->dst || !a->sample) continue;
+      if (!ext_sv_match(e, a->svid, appid, a->conf_rev, sv, sub ? sub->cb : NULL) || !e->dst || !a->sample) continue;
       if (sv && sv->ds) {
         size_t o = 0;
         for (mi = 0; mi < sv->ds->nmem; mi++) {
@@ -509,6 +559,16 @@ int iec_sv_apply(IecModel *model, const uint8_t *frame, size_t len) {
         if (mi >= sv->ds->nmem && o != a->sample_len) {
           free(asdu);
           { iec_model_unlock(model); return IEC_ERR_PARSE; } /* 没对上虚端子时采样块也必须和数据集对齐 */
+        }
+      } else if (sub && sub->nmem) {
+        int ur = unpack_sub_ext(sub, e, a->sample, a->sample_len);
+        if (ur < 0) {
+          free(asdu);
+          { iec_model_unlock(model); return IEC_ERR_PARSE; }
+        }
+        if (ur == 0) {
+          e->last_ms = model->now_ms;
+          e->live = 1;
         }
       } else {
         size_t used = 0;

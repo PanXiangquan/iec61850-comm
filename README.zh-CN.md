@@ -23,7 +23,7 @@
 |------|------|
 | [按任务选接口](#这么多接口怎么选) | 按项目角色看最少要调哪些函数 |
 | [类型：错误码、枚举、结构体](docs/types.md) | 调用前要对照的 `IEC_*`、`Iec*Info`、回调 |
-| [按名字速查](docs/api-index.md) | 605 个函数按名字找参数表 |
+| [按名字速查](docs/api-index.md) | 623 个函数按名字找参数表 |
 | [1. 库信息与时间](docs/api-01-library.md) | 该组函数的原型、参数和返回值 |
 | [2. 模型](docs/api-02-model.md) | 该组函数的原型、参数和返回值 |
 | [3. 数据节点](docs/api-03-node.md) | 该组函数的原型、参数和返回值 |
@@ -54,7 +54,7 @@
 
 业务程序各自 `#include "iec61850.h"`（或 C#/Go/Java 薄封装），自己不编 MMS。行业差别在 SCL 里有哪些 LN、开了哪些服务，不在 C 里再分「保护库」「光伏库」。
 
-公开接口 605 个，是整库手册。一个项目按角色只用其中一部分，开工先看 [按任务选接口](#这么多接口怎么选)。
+公开接口 623 个，是整库手册。一个项目按角色只用其中一部分，开工先看 [按任务选接口](#这么多接口怎么选)。
 
 **唯一协议实现在 C。** 公开头文件：[`include/iec61850/iec61850.h`](include/iec61850/iec61850.h)。C++ / C# / Go / Java 只加载同一份动态库。`iec_comm_profiles()` 列出本库实现的 8-1 通讯样式。
 
@@ -141,7 +141,7 @@ cmake --build build-arm --target iec61850
 
 ## 调用约定
 
-不知道该调哪个函数时，先看 [按任务选接口](#这么多接口怎么选)。那里按项目角色写了最少调用集；605 个接口不必全用。定下函数名后，再按名字在 [按名字速查](docs/api-index.md#fn-index) 里点进去看参数。
+不知道该调哪个函数时，先看 [按任务选接口](#这么多接口怎么选)。那里按项目角色写了最少调用集；623 个接口不必全用。定下函数名后，再按名字在 [按名字速查](docs/api-index.md#fn-index) 里点进去看参数。
 
 所有语言最终都走这些规则：
 
@@ -189,7 +189,7 @@ int main(void) {
 1. `iec_model_create` → `iec_model_load_file`（或 `load_memory`）
 2. 用 `iec_model_find` / `iec_node_set_*` 改过程值
 3. `iec_server_create` → `iec_server_listen(ip, port)`
-4. 循环：`iec_server_poll` + `iec_runtime_tick(iec_mono_ms())`
+4. 循环：`iec_server_poll`（内部已调用 `iec_runtime_tick`）。没有服务端、只推进报告/GOOSE 时再单独调 `iec_runtime_tick(iec_mono_ms())`
 5. 停：`iec_server_request_stop` → `destroy`
 
 **客户端流程**
@@ -202,11 +202,11 @@ int main(void) {
 
 ## 各语言如何调用
 
-公开函数全在 C：[`include/iec61850/iec61850.h`](include/iec61850/iec61850.h) 每一个 `IEC_API`（参数表见 [公开接口](docs/api-index.md#公开接口605-个)）。C++ / C# / Go / Java **只加载同一份动态库**，不重写 MMS。C#、Go、Java 封装已绑定全部 605 个公开接口，直接调同一个 `iec_*`，**不要自己实现协议**。
+公开函数全在 C：[`include/iec61850/iec61850.h`](include/iec61850/iec61850.h) 每一个 `IEC_API`（参数表见 [公开接口](docs/api-index.md#公开接口623-个)）。C++ / C# / Go / Java **只加载同一份动态库**，不重写 MMS。C#、Go、Java 封装已绑定全部 623 个公开接口，直接调同一个 `iec_*`，**不要自己实现协议**。
 
 <h3 id="这么多接口怎么选">按任务选接口</h3>
 
-公开接口有 **605** 个，是整库手册。一个项目只扮演其中一两种角色，开工时只用其中一小部分。定下要调的函数后，再用 [按名字速查](docs/api-index.md#fn-index) 和各分组详情看参数。
+公开接口有 **623** 个，是整库手册。一个项目只扮演其中一两种角色，开工时只用其中一小部分。定下要调的函数后，再用 [按名字速查](docs/api-index.md#fn-index) 和各分组详情看参数。
 
 模型查找用点号 `DEMOLD0/GGIO1.Ind1.stVal`；主站 MMS 用美元号 `GGIO1$ST$Ind1$stVal`。失败一律看返回值，`iec_strerror` 译成中文短句。
 
@@ -239,8 +239,7 @@ iec_node_set_bool(n, 1);                       /* 按叶子种类选 set_float /
 IecServer *s = iec_server_create(m);
 iec_server_listen(s, "0.0.0.0", 102);
 while (iec_server_running(s)) {
-  iec_server_poll(s, 50);
-  iec_runtime_tick(m, iec_mono_ms());          /* 报告周期、GOOSE 重传、选择超时 */
+  iec_server_poll(s, 50);                      /* 内部已调用 iec_runtime_tick */
 }
 iec_server_request_stop(s);
 iec_server_destroy(s);
@@ -319,7 +318,7 @@ iec_client_destroy(c);
 | 我要做什么 | 调用这些（按顺序） |
 |-----------|-------------------|
 | 装 ICD/CID，在装置里改遥测遥信 | [`iec_model_create`](docs/api-02-model.md#fn-iec_model_create) → [`iec_model_load_file`](docs/api-02-model.md#fn-iec_model_load_file) → [`iec_model_find`](docs/api-02-model.md#fn-iec_model_find) → [`iec_node_set_bool`](docs/api-03-node.md#fn-iec_node_set_bool) / [`iec_node_set_float`](docs/api-03-node.md#fn-iec_node_set_float) |
-| 装置对外开 MMS 服务 | [`iec_server_create`](docs/api-08-server.md#fn-iec_server_create) → [`iec_server_listen`](docs/api-08-server.md#fn-iec_server_listen) → 循环 [`iec_server_poll`](docs/api-08-server.md#fn-iec_server_poll) + [`iec_runtime_tick`](docs/api-08-server.md#fn-iec_runtime_tick) |
+| 装置对外开 MMS 服务 | [`iec_server_create`](docs/api-08-server.md#fn-iec_server_create) → [`iec_server_listen`](docs/api-08-server.md#fn-iec_server_listen) → 循环 [`iec_server_poll`](docs/api-08-server.md#fn-iec_server_poll)（内部已 tick） |
 | 主站连上装置 | [`iec_client_create`](docs/api-09-client-connect.md#fn-iec_client_create) → [`iec_client_connect`](docs/api-09-client-connect.md#fn-iec_client_connect) → [`iec_client_identify`](docs/api-11-client-dir.md#fn-iec_client_identify) / [`iec_client_server_dir`](docs/api-11-client-dir.md#fn-iec_client_server_dir) |
 | 主站读/写一个叶子 | [`iec_client_read_bool`](docs/api-10-client-rw.md#fn-iec_client_read_bool) / [`iec_client_write_float`](docs/api-10-client-rw.md#fn-iec_client_write_float) 等，按种类选 |
 | 遥控（装置侧） | [`iec_control_set_handler`](docs/api-04-control-sg.md#fn-iec_control_set_handler) → [`iec_control_select`](docs/api-04-control-sg.md#fn-iec_control_select) → [`iec_control_operate`](docs/api-04-control-sg.md#fn-iec_control_operate) |
@@ -348,8 +347,8 @@ iec_client_destroy(c);
 |------|----------------------|------|
 | **C** | [接口速查](docs/api-index.md)；示例 [`examples/demo.c`](examples/demo.c) | `#include "iec61850/iec61850.h"` |
 | **C++** | [`wrappers/cpp/README.md`](wrappers/cpp/README.md) | [`iec61850.hpp`](wrappers/cpp/iec61850.hpp) |
-| **C#** | [`wrappers/csharp/README.md`](wrappers/csharp/README.md) | [`Program.cs`](wrappers/csharp/Program.cs) |
-| **Go** | [`wrappers/go/README.md`](wrappers/go/README.md) | [`iec61850.go`](wrappers/go/iec61850.go) |
+| **C#** | [`wrappers/csharp/README.md`](wrappers/csharp/README.md) | [`Program.cs`](wrappers/csharp/Program.cs)、[`Client.cs`](wrappers/csharp/Client.cs)、[`Server.cs`](wrappers/csharp/Server.cs) |
+| **Go** | [`wrappers/go/README.md`](wrappers/go/README.md) | [`iec61850.go`](wrappers/go/iec61850.go)、[`client.go`](wrappers/go/client.go)、[`server.go`](wrappers/go/server.go) |
 | **Java** | [`wrappers/java/README.md`](wrappers/java/README.md) | [`src/iec61850`](wrappers/java/src/iec61850) |
 
 C 最短路径：`iec_model_create` → `iec_model_load_file` → `iec_model_find` → `iec_node_set_*`；服务端再 `iec_server_create` / `listen` / `poll`；客户端 `iec_client_create` / `connect` / `read_bool`。失败看 `iec_strerror`。

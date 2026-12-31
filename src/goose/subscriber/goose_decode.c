@@ -167,18 +167,49 @@ done:
 
 /* 本条 ExtRef 是否对上这一帧：srcCBName / APPID / confRev，没有过滤条件时跟已匹配的 GoCB。
    e ExtRef；goid goID；appid APPID；conf_rev ConfRev；gse 已匹配的本地控制块，可空。 */
-static int ext_match(const IecExtRef *e, const char *goid, uint16_t appid, uint32_t conf_rev, const IecGse *gse) {
+static int ext_match(const IecExtRef *e, const char *goid, uint16_t appid, uint32_t conf_rev, const IecGse *gse,
+                     const char *peer_cb) {
   if (!e) return 0;
   /* serviceType 标明 SMV 的虚端子不吃 GOOSE。空则按 GOOSE 处理（老 SCD 常见）。 */
   if (e->svc[0] && strcmp(e->svc, "GOOSE") != 0) return 0;
   if (e->cb[0]) {
     if (!goid || (!strstr(goid, e->cb) && strcmp(goid, e->cb) != 0)) {
-      if (!gse || !gse->name || strcmp(gse->name, e->cb) != 0) return 0;
+      if ((!gse || !gse->name || strcmp(gse->name, e->cb) != 0) && (!peer_cb || strcmp(peer_cb, e->cb) != 0)) return 0;
     }
   }
   if (e->appid && e->appid != appid) return 0;
   if (e->conf_rev && e->conf_rev != conf_rev) return 0;
-  if (!e->cb[0] && !e->appid && !e->conf_rev && !gse) return 0;
+  if (!e->cb[0] && !e->appid && !e->conf_rev && !gse && !peer_cb) return 0;
   return 1;
+}
+
+/* dst 是否就是该成员或落在该成员下面。 */
+static int goose_node_hits(const IecNode *dst, const IecNode *mem) {
+  const IecNode *p;
+  if (!dst || !mem) return 0;
+  for (p = dst; p; p = p->parent) {
+    if (p == mem) return 1;
+  }
+  return 0;
+}
+
+/* ExtRef 的 doName/daName 是否对上这个数据集成员。 */
+static int goose_ext_src(const IecExtRef *e, IecNode *mem) {
+  char ref[IEC_OBJREF_MAX];
+  const IecNode *p;
+  const char *tail;
+  if (!e || !mem) return 0;
+  if (goose_node_hits(e->dst, mem)) return 1;
+  if (!e->don[0] && !e->dan[0]) return 0;
+  for (p = mem; p; p = p->parent) {
+    if (e->don[0] && p->name && strcmp(p->name, e->don) == 0) break;
+  }
+  if (e->don[0] && !p) return 0;
+  if (!e->dan[0]) return 1;
+  tail = strrchr(e->dan, '.');
+  tail = tail ? tail + 1 : e->dan;
+  if (mem->name && strcmp(mem->name, tail) == 0) return 1;
+  if (iec_node_obj_ref(mem, ref, sizeof(ref)) == IEC_OK && strstr(ref, e->dan)) return 1;
+  return 0;
 }
 

@@ -256,6 +256,8 @@ static int load_tree(IecModel *m, XmlEl *root, const char *want_ied, const char 
       }
       if (child_named(ap, "Services") && apply_services(m, child_named(ap, "Services")) != IEC_OK)
         return IEC_ERR_PARSE; /* AccessPoint Services 覆盖 IED Services */
+      if (child_named(ap, "GOOSESecurity")) iec_l2_need(m, 0, 1, 0); /* 出现证书段即要求 GOOSE 签名 */
+      if (child_named(ap, "SMVSecurity")) iec_l2_need(m, 1, 1, 0);
       {
         XmlEl *as, *as2;
         for (as = server->child; as; as = as->next) {

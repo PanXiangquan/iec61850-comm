@@ -5,7 +5,7 @@
 
 <h3 id="api-8">8. Runtime and MMS server</h3>
 
-Open an MMS port on the IED: `iec_server_create` → `listen`, loop `poll`, and call `iec_runtime_tick` to advance report/GOOSE timers.
+Open an MMS port on the IED: `iec_server_create` → `listen`, loop `poll`. `iec_server_poll` already calls `iec_runtime_tick`.
 
 <a id="fn-iec_runtime_tick"></a>
 <details>
@@ -204,7 +204,7 @@ int iec_server_set_acse_cert(IecServer *server, const char *cert_file, const cha
 <details>
 <summary><code>iec_server_poll</code> — Handle socket events once on the calling thread; timeout_ms 0 scans once</summary>
 
-Handle socket events once on the calling thread; timeout_ms 0 scans once. If encoding a pending report fails, the oldest buffered entry is dropped so the BRCB does not stall, and later control blocks continue. If BufTm has not expired or memory is short, one entry is kept and retried on the next pass. When an associated connection drops, reports enabled by that client stop, URCB and USVCB reservations are released, selection is cleared, and the edit group is reset; BRCB ResvTms is kept until it expires. File handles opened by that client are closed, and an unfinished ObtainFile pull is stopped.
+Handle socket events once on the calling thread; timeout_ms 0 scans once. Public APIs on the same server handle are serialized internally. If encoding a pending report fails, the oldest buffered entry is dropped so the BRCB does not stall, and later control blocks continue. If BufTm has not expired or memory is short, one entry is kept and retried on the next pass. When an associated connection drops, reports enabled by that client stop, URCB and USVCB reservations are released, selection is cleared, and the edit group is reset; BRCB ResvTms is kept until it expires. File handles opened by that client are closed, and an unfinished ObtainFile pull is stopped.
 
 ```c
 int iec_server_poll(IecServer *server, int timeout_ms);
@@ -216,6 +216,50 @@ int iec_server_poll(IecServer *server, int timeout_ms);
 | `timeout_ms` | in | `int` | Timeout in milliseconds. poll with 0 scans once; connect also uses it as the send/receive timeout. |
 
 **Return:** IEC_OK(0) on success; negative on failure. See IEC_ERR_*; use iec_strerror.
+
+</details>
+
+<a id="fn-iec_server_set_nonblock"></a>
+<details>
+<summary><code>iec_server_set_nonblock</code> — Server sockets receive without blocking; default off</summary>
+
+If `on` is non-zero, TPKT is received without blocking and a partial frame is kept for the next poll. The default is 0, which still blocks until a full TPKT arrives. TLS handshake still waits until it finishes; after handshake, receive can also be non-blocking.
+
+```c
+int iec_server_set_nonblock(IecServer *server, int on);
+```
+
+</details>
+
+<a id="fn-iec_server_nonblock"></a>
+<details>
+<summary><code>iec_server_nonblock</code> — Whether the server receives without blocking</summary>
+
+Whether the server receives without blocking. A NULL handle returns 0.
+
+```c
+int iec_server_nonblock(const IecServer *server);
+```
+
+</details>
+
+
+<a id="fn-iec_server_abort"></a>
+<details>
+<summary><code>iec_server_abort</code> — Server-initiated Abort of associated connections</summary>
+
+Send a session Abort to associated connections and close them. `conn_id` is the connection id from the association hook; `0` means every associated connection.
+
+```c
+int iec_server_abort(IecServer *server, uint32_t conn_id);
+```
+
+| Parameter | Direction | Type | Description |
+|------|------|------|------|
+| `server` | in | `IecServer *` | Server handle from iec_server_create. |
+| `conn_id` | in | `uint32_t` | Connection id. 0 means every associated connection. |
+
+**Return:** IEC_OK(0) on success; null pointer `IEC_ERR_ARG`; unknown connection id `IEC_ERR_NOT_FOUND`.
 
 </details>
 

@@ -8,6 +8,8 @@
 #include <string.h>
 
 #ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <process.h>
 #else
@@ -174,5 +176,61 @@ static int load(const char *path, IecModel **out) {
   }
   *out = m;
   return IEC_OK;
+}
+
+/* 与 demo.icd 同目录下的另一份夹具。 */
+static int sib_path(const char *path, const char *name, char *dst, size_t cap) {
+  const char *slash, *bslash, *base;
+  size_t dir_n, name_n;
+  if (!path || !name || !dst || cap < 2) return -1;
+  slash = strrchr(path, '/');
+  bslash = strrchr(path, '\\');
+  base = slash;
+  if (bslash && (!base || bslash > base)) base = bslash;
+  name_n = strlen(name);
+  if (base) {
+    dir_n = (size_t)(base - path + 1);
+    if (dir_n + name_n + 1 > cap) return -1;
+    memcpy(dst, path, dir_n);
+    memcpy(dst + dir_n, name, name_n + 1);
+  } else {
+    if (name_n + 1 > cap) return -1;
+    memcpy(dst, name, name_n + 1);
+  }
+  return 0;
+}
+
+/* 读十六进制黄金帧。空白忽略。 */
+static int load_hex(const char *path, uint8_t *dst, size_t cap, size_t *n) {
+  FILE *f;
+  int c, hi = -1;
+  size_t used = 0;
+  if (!path || !dst || !n) return -1;
+  f = fopen(path, "rb");
+  if (!f) return -1;
+  while ((c = fgetc(f)) != EOF) {
+    int v;
+    if (c == ' ' || c == '\n' || c == '\r' || c == '\t') continue;
+    if (c >= '0' && c <= '9') v = c - '0';
+    else if (c >= 'a' && c <= 'f') v = c - 'a' + 10;
+    else if (c >= 'A' && c <= 'F') v = c - 'A' + 10;
+    else {
+      fclose(f);
+      return -1;
+    }
+    if (hi < 0) hi = v;
+    else {
+      if (used >= cap) {
+        fclose(f);
+        return -1;
+      }
+      dst[used++] = (uint8_t)((hi << 4) | v);
+      hi = -1;
+    }
+  }
+  fclose(f);
+  if (hi >= 0) return -1;
+  *n = used;
+  return used > 0 ? 0 : -1;
 }
 

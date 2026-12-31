@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SCL xmlns="http://www.iec.ch/61850/2003/SCL" version="2007" revision="B" release="4">
+  <Header id="CDC" version="1" revision="A" toolID="iec61850"/>
+  <IED name="CDC" manufacturer="iec61850" type="libiec61850" configVersion="1">
+    <AccessPoint name="S1">
+      <Server>
+        <Authentication none="true"/>
+        <LDevice inst="LD0">
+          <LN0 lnClass="LLN0" inst="" lnType="LLN0_T"/>
+          <LN lnClass="MMXU" inst="1" lnType="MMXU_T"/>
+        </LDevice>
+      </Server>
+    </AccessPoint>
+  </IED>
+  <DataTypeTemplates>
+    <LNodeType id="LLN0_T" lnClass="LLN0">
+      <DO name="Mod" type="SPS_T"/>
+      <DO name="NamPlt" type="LPL_T"/>
+    </LNodeType>
+    <LNodeType id="MMXU_T" lnClass="MMXU">
+      <DO name="A" type="WYE_T"/>
+      <DO name="PPV" type="DEL_T"/>
+      <DO name="SeqA" type="SEQ_T"/>
+      <DO name="HA" type="HWYE_T"/>
+      <DO name="HPPV" type="HDEL_T"/>
+      <DO name="Crv" type="CSD_T"/>
+      <DO name="Chr" type="CURVE_T"/>
+      <DO name="SetCrv" type="CSG_T"/>
+      <DO name="SpcTrk" type="CTS_T"/>
+      <DO name="SetS" type="STG_T"/>
+    </LNodeType>
+    <DOType id="SPS_T" cdc="SPS">
+      <DA name="stVal" fc="ST" bType="BOOLEAN"/>
+      <DA name="q" fc="ST" bType="Quality"/>
+      <DA name="t" fc="ST" bType="Timestamp"/>
+    </DOType>
+    <DOType id="LPL_T" cdc="LPL">
+      <DA name="vendor" fc="DC" bType="VisString255"/>
+      <DA name="swRev" fc="DC" bType="VisString255"/>
+    </DOType>
+    <DOType id="CMV_T" cdc="CMV">
+      <DA name="cVal" fc="MX" bType="Struct" type="Vector_T"/>
+      <DA name="q" fc="MX" bType="Quality"/>
+      <DA name="t" fc="MX" bType="Timestamp"/>
+    </DOType>
+    <DOType id="WYE_T" cdc="WYE">
+      <SDO name="phsA" type="CMV_T"/>
+    </DOType>
+    <DOType id="DEL_T" cdc="DEL">
+      <SDO name="phsAB" type="CMV_T"/>
+    </DOType>
+    <DOType id="SEQ_T" cdc="SEQ">
+      <SDO name="c1" type="CMV_T"/>
+    </DOType>
+    <DOType id="HWYE_T" cdc="HWYE">
+      <SDO name="phsAHar" type="CMV_T"/>
+    </DOType>
+    <DOType id="HDEL_T" cdc="HDEL">
+      <SDO name="phsABHar" type="CMV_T"/>
+    </DOType>
+    <DOType id="CSD_T" cdc="CSD">
+      <DA name="crvPts" fc="SP" bType="INT32"/>
+    </DOType>
+    <DOType id="CURVE_T" cdc="CURVE">
+      <DA name="setCharact" fc="SP" bType="INT32"/>
+    </DOType>
+    <DOType id="CSG_T" cdc="CSG">
+      <DA name="setCharact" fc="SG" bType="INT32"/>
+    </DOType>
+    <DOType id="CTS_T" cdc="CTS">
+      <DA name="objRef" fc="SR" bType="VisString129"/>
+      <DA name="serviceType" fc="SR" bType="INT32"/>
+      <DA name="errorCode" fc="SR" bType="INT32"/>
+      <DA name="t" fc="SR" bType="Timestamp"/>
+    </DOType>
+    <DOType id="STG_T" cdc="STG">
+      <DA name="setVal" fc="SP" bType="VisString64"/>
+    </DOType>
+    <DAType id="Vector_T">
+      <BDA name="mag" bType="Struct" type="AnalogueValue_T"/>
+    </DAType>
+    <DAType id="AnalogueValue_T">
+      <BDA name="f" bType="FLOAT32"/>
+    </DAType>
+  </DataTypeTemplates>
+</SCL>

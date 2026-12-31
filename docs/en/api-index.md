@@ -1,10 +1,10 @@
-# Public API index (605)
+# Public API index (623)
 
 [Language](../../README.md) · [中文](../api-index.md) | **English**
 
 [Overview](../../README.en.md) · [Pick APIs by task](../../README.en.md#pick-apis-by-task) · [API index](api-index.md) · [Types](types.md)
 
-## Public APIs (605)
+## Public APIs (623)
 
 Counted from `IEC_API` functions in `iec61850.h`. Three callback types are counted separately: `IecCtlFn`, `IecFrameFn`, `IecDataFn`.
 
@@ -284,6 +284,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_report_purge`](api-05-report.md#fn-iec_report_purge) | Clear this report instance's buffer. The report must be disabled when MMS writes PurgeBuf | [IED reports](api-05-report.md#api-5) |
 | [`iec_report_inclusion`](api-05-report.md#fn-iec_report_inclusion) | Decode all inclusion bits of a report; use when members exceed 32 | [IED reports](api-05-report.md#api-5) |
 | [`iec_report_reason`](api-05-report.md#fn-iec_report_reason) | Decode trigger reasons of all report members; use when members exceed 64 | [IED reports](api-05-report.md#api-5) |
+| [`iec_report_reasm`](api-05-report.md#fn-iec_report_reasm) | Append one report segment into the caller buffer | [IED reports](api-05-report.md#api-5) |
 | [`iec_goose_set_hook`](api-06-goose-sv.md#fn-iec_goose_set_hook) | Install the GOOSE frame-send hook; the hook receives a complete Ethernet frame (0x88B8) | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_count`](api-06-goose-sv.md#fn-iec_goose_count) | Number of GOOSE control blocks in the model | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_id`](api-06-goose-sv.md#fn-iec_goose_id) | GoID of GoCB at index | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
@@ -306,6 +307,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_goose_set_id`](api-06-goose-sv.md#fn-iec_goose_set_id) | IED-side write of GoID; fails while publishing | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_datset`](api-06-goose-sv.md#fn-iec_goose_set_datset) | IED-side change of the GOOSE data set; fails while publishing | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_sec`](api-06-goose-sv.md#fn-iec_goose_set_sec) | Set the GOOSE 62351-6 key; AES-GCM also encrypts the APDU; alg 0 turns it off | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
+| [`iec_goose_set_sec_next`](api-06-goose-sv.md#fn-iec_goose_set_sec_next) | Register the next GOOSE 62351-6 key; alg 0 clears it | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_live`](api-06-goose-sv.md#fn-iec_goose_live) | Ask whether the latest GOOSE received on this path is still within time-allowed-to-live | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_phyaddr`](api-06-goose-sv.md#fn-iec_goose_phyaddr) | Read GoCB.DstAddress (PHYCOMADDR) | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_goose_set_phyaddr`](api-06-goose-sv.md#fn-iec_goose_set_phyaddr) | Write GoCB.DstAddress. Destination MAC must be multicast; APPID may only be 0000–3FFF; fails while publishing. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
@@ -324,6 +326,7 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_sv_92le_get`](api-06-goose-sv.md#fn-iec_sv_92le_get) | Extract magnitude and quality of channel ch from a 9-2LE sample block | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_publish`](api-06-goose-sv.md#fn-iec_sv_publish) | Publish the current sample queue of that SvCB as one Ethernet frame | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_set_sec`](api-06-goose-sv.md#fn-iec_sv_set_sec) | Set the sampled-value 62351-6 key; AES-GCM also encrypts the APDU; same parameters as iec_goose_set_sec | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
+| [`iec_sv_set_sec_next`](api-06-goose-sv.md#fn-iec_sv_set_sec_next) | Register the next sampled-value 62351-6 key; same parameters as iec_sv_set_sec | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_enable`](api-06-goose-sv.md#fn-iec_sv_enable) | IED-side start or stop of one sampled-value publication | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_enabled`](api-06-goose-sv.md#fn-iec_sv_enabled) | Whether SvCB at index is publishing | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
 | [`iec_sv_ied_names`](api-06-goose-sv.md#fn-iec_sv_ied_names) | Read IEDName of that SvCB, one subscribing IED per line. | [GOOSE / sampled values](api-06-goose-sv.md#api-6) |
@@ -380,6 +383,10 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_file_dir`](api-07-log-file.md#fn-iec_file_dir) | In-process file directory, one file name per line | [In-process logs and files](api-07-log-file.md#api-7) |
 | [`iec_file_attr`](api-07-log-file.md#fn-iec_file_attr) | Read file length and lastModified | [In-process logs and files](api-07-log-file.md#api-7) |
 | [`iec_file_obtain`](api-07-log-file.md#fn-iec_file_obtain) | IED-side ObtainFile; the source must already be in this process | [In-process logs and files](api-07-log-file.md#api-7) |
+| [`iec_model_set_file_chunk`](api-07-log-file.md#fn-iec_model_set_file_chunk) | Set the FileRead chunk limit; 0 restores 4096 | [In-process logs and files](api-07-log-file.md#api-7) |
+| [`iec_model_file_chunk`](api-07-log-file.md#fn-iec_model_file_chunk) | Current FileRead chunk length | [In-process logs and files](api-07-log-file.md#api-7) |
+| [`iec_model_set_obtain_queue`](api-07-log-file.md#fn-iec_model_set_obtain_queue) | Whether ObtainFile queues when busy | [In-process logs and files](api-07-log-file.md#api-7) |
+| [`iec_model_obtain_queue`](api-07-log-file.md#fn-iec_model_obtain_queue) | Whether ObtainFile queueing is on | [In-process logs and files](api-07-log-file.md#api-7) |
 | [`iec_runtime_tick`](api-08-server.md#fn-iec_runtime_tick) | Advance control timeouts, report periods, and GOOSE retransmission | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_create`](api-08-server.md#fn-iec_server_create) | Create an MMS server from the model; returns NULL on failure | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_destroy`](api-08-server.md#fn-iec_server_destroy) | Close the listen socket and free the server | [Runtime and server](api-08-server.md#api-8) |
@@ -391,6 +398,9 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_server_set_password`](api-08-server.md#fn-iec_server_set_password) | Set the server ACSE password; empty string means no authentication | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_set_acse_cert`](api-08-server.md#fn-iec_server_set_acse_cert) | IEC 62351-4: server ACSE certificate | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_poll`](api-08-server.md#fn-iec_server_poll) | Handle socket events once on the calling thread; timeout_ms of 0 scans once | [Runtime and server](api-08-server.md#api-8) |
+| [`iec_server_set_nonblock`](api-08-server.md#fn-iec_server_set_nonblock) | Server sockets receive without blocking; default off | [Runtime and server](api-08-server.md#api-8) |
+| [`iec_server_nonblock`](api-08-server.md#fn-iec_server_nonblock) | Whether the server receives without blocking | [Runtime and server](api-08-server.md#api-8) |
+| [`iec_server_abort`](api-08-server.md#fn-iec_server_abort) | Server-initiated Abort of associated connections | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_request_stop`](api-08-server.md#fn-iec_server_request_stop) | Request the poll loop to stop | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_server_running`](api-08-server.md#fn-iec_server_running) | Whether the server is still running | [Runtime and server](api-08-server.md#api-8) |
 | [`iec_client_create`](api-09-client-connect.md#fn-iec_client_create) | Create an MMS client; returns NULL on failure | [Client connection](api-09-client-connect.md#api-9) |
@@ -413,6 +423,9 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_client_abort`](api-09-client-connect.md#fn-iec_client_abort) | Force-abort the association; after success, no further requests are sent | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_release`](api-09-client-connect.md#fn-iec_client_release) | End the association normally; after success, no further requests are sent | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_last_error`](api-09-client-connect.md#fn-iec_client_last_error) | Most recent client error text; empty string when there is no error | [Client connection](api-09-client-connect.md#api-9) |
+| [`iec_client_set_nonblock`](api-09-client-connect.md#fn-iec_client_set_nonblock) | Client sockets receive without blocking; default off | [Client connection](api-09-client-connect.md#api-9) |
+| [`iec_client_nonblock`](api-09-client-connect.md#fn-iec_client_nonblock) | Whether the client receives without blocking | [Client connection](api-09-client-connect.md#api-9) |
+| [`iec_client_poll`](api-09-client-connect.md#fn-iec_client_poll) | Scan the socket once in non-blocking mode | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_read_bool`](api-10-client-rw.md#fn-iec_client_read_bool) | Read an MMS Boolean leaf | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
 | [`iec_client_write_bool`](api-10-client-rw.md#fn-iec_client_write_bool) | Write an MMS Boolean leaf | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
 | [`iec_client_read_float`](api-10-client-rw.md#fn-iec_client_read_float) | Read an MMS floating-point leaf | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
@@ -447,6 +460,8 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_client_write_bitstr_bytes`](api-10-client-rw.md#fn-iec_client_write_bitstr_bytes) | Write an MMS bit string of any length | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
 | [`iec_client_read_vis`](api-10-client-rw.md#fn-iec_client_read_vis) | Read an MMS VisibleString leaf | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
 | [`iec_client_write_vis`](api-10-client-rw.md#fn-iec_client_write_vis) | Write an MMS VisibleString leaf | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
+| [`iec_client_set_vis_cap`](api-10-client-rw.md#fn-iec_client_set_vis_cap) | Record a visible-string cap used before write | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
+| [`iec_client_vis_cap`](api-10-client-rw.md#fn-iec_client_vis_cap) | Recorded visible-string cap | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
 | [`iec_client_read_utf8`](api-10-client-rw.md#fn-iec_client_read_utf8) | Read Unicode255; VisibleString is accepted as UTF-8 text | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
 | [`iec_client_write_utf8`](api-10-client-rw.md#fn-iec_client_write_utf8) | Write Unicode255, encoded as MMSString (0x90) | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
 | [`iec_client_write_octets`](api-10-client-rw.md#fn-iec_client_write_octets) | Write an octet leaf, commonly used for a report entry id | [Client leaf read/write and control](api-10-client-rw.md#api-10) |
@@ -480,6 +495,8 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_client_file_attr`](api-13-client-file.md#fn-iec_client_file_attr) | Read remote file length and last-modified time | [Client files](api-13-client-file.md#api-13) |
 | [`iec_client_file_obtain`](api-13-client-file.md#fn-iec_client_file_obtain) | Pull a source file to a target name on the server (peer fetches, or in-process copy) | [Client files](api-13-client-file.md#api-13) |
 | [`iec_client_file_add`](api-13-client-file.md#fn-iec_client_file_add) | Prepare a file on the client side for the peer to pull | [Client files](api-13-client-file.md#api-13) |
+| [`iec_client_set_file_chunk`](api-13-client-file.md#fn-iec_client_set_file_chunk) | Set the FileRead chunk size used when this client serves files | [Client files](api-13-client-file.md#api-13) |
+| [`iec_client_file_chunk`](api-13-client-file.md#fn-iec_client_file_chunk) | Read the FileRead chunk size used when this client serves files | [Client files](api-13-client-file.md#api-13) |
 | [`iec_client_file_get`](api-15-client-log.md#fn-iec_client_file_get) | GetFile: open, read, and close in sequence, writing the content to a buffer | [Client files](api-13-client-file.md#api-13) |
 | [`iec_client_get_rcb`](api-14-client-cb.md#fn-iec_client_get_rcb) | Read current attributes of a buffered or unbuffered report control block; any item failing fails the whole call | [Client control blocks](api-14-client-cb.md#api-14) |
 | [`iec_client_get_gocb`](api-14-client-cb.md#fn-iec_client_get_gocb) | Read current attributes of a GOOSE control block | [Client control blocks](api-14-client-cb.md#api-14) |
@@ -543,11 +560,15 @@ Click a function name to jump to its parameter table. The description states onl
 | [`iec_client_edition`](api-15-client-log.md#fn-iec_client_edition) | Read the communication-edition number of the current client session | [Client](api-15-client-log.md#api-15) |
 | [`iec_client_edition_name`](api-15-client-log.md#fn-iec_client_edition_name) | Read the communication-edition short name of the current client session | [Client](api-15-client-log.md#api-15) |
 | [`iec_client_last_invoke`](api-15-client-log.md#fn-iec_client_last_invoke) | invokeID of the most recently sent confirmed request. 0 if no confirmed request has been sent yet. | [Client](api-15-client-log.md#api-15) |
+| [`iec_client_set_nonblock`](api-09-client-connect.md#fn-iec_client_set_nonblock) | Client sockets receive without blocking; default off | [Client connection](api-09-client-connect.md#api-9) |
+| [`iec_client_nonblock`](api-09-client-connect.md#fn-iec_client_nonblock) | Whether the client receives without blocking | [Client connection](api-09-client-connect.md#api-9) |
+| [`iec_client_poll`](api-09-client-connect.md#fn-iec_client_poll) | Scan the socket once in non-blocking mode | [Client connection](api-09-client-connect.md#api-9) |
 | [`iec_client_parse_report`](api-15-client-log.md#fn-iec_client_parse_report) | Read one received report and split it by optional fields. out/data may both be NULL. | [Client](api-15-client-log.md#api-15) |
 | [`iec_client_post_read`](api-15-client-log.md#fn-iec_client_post_read) | Send a read request without receiving the response; occupies one outstanding slot. | [Client](api-15-client-log.md#api-15) |
+| [`iec_client_post_write`](api-15-client-log.md#fn-iec_client_post_write) | Send a write request without receiving the response; occupies one outstanding slot. | [Client](api-15-client-log.md#api-15) |
 | [`iec_client_set_edition`](api-15-client-log.md#fn-iec_client_set_edition) | 61850 edition of the peer IED. Default is the latest edition Ed2.2 (IEC_EDITION_LATEST). The full 8-1/9-2 set is not backward compatible; an Ed1 IED must set_ed | [Client](api-15-client-log.md#api-15) |
 | [`iec_client_set_osi`](api-15-client-log.md#fn-iec_client_set_osi) | 8-1 OSI selectors. tsel/ssel/psel are hex such as 0001; ap_title such as 1,3,9999,23; ae_qual less than 0 means omit. | [Client](api-15-client-log.md#api-15) |
-| [`iec_client_wait_mms`](api-15-client-log.md#fn-iec_client_wait_mms) | Receive one MMS PDU (used with post_read). | [Client](api-15-client-log.md#api-15) |
+| [`iec_client_wait_mms`](api-15-client-log.md#fn-iec_client_wait_mms) | Receive one MMS PDU (used with post_read / post_write). | [Client](api-15-client-log.md#api-15) |
 | [`iec_client_write_control_cmd`](api-15-client-log.md#fn-iec_client_write_control_cmd) | Write Oper/SBOw/Cancel from IecCtlCmd: ctlVal may be Boolean, double-point, integer, or float; origin is included. orCat may only be 0 through 8, orIdent at most 64, Check only two bits, double-point ctlVal only 0 through 3. | [Client](api-15-client-log.md#api-15) |
 | [`iec_control_select_value`](api-15-client-log.md#fn-iec_control_select_value) | SelectWithValue: select first, then record ctlVal, ctlNum, and Test | [Control and setting groups](api-04-control-sg.md#api-4) |
 | [`iec_edition_allows`](api-15-client-log.md#fn-iec_edition_allows) | Returns non-zero when edition is 0 (compat) or greater than or equal to need. need uses IEC_EDITION_2 / 2_1, and so on. | [Library info and time](api-01-library.md#api-1) |

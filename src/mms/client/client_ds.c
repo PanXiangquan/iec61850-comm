@@ -222,7 +222,9 @@ static int walk_ann(const uint8_t *p, size_t n, char *buf, size_t cap, size_t *u
 /* 列出数据集名。buf 每行一个 LN$数据集。
    client 客户端句柄；domain MMS 域名；buf 多行名字缓冲；cap 缓冲容量。 */
 int iec_client_dataset_names(IecClient *client, const char *domain, char *buf, size_t cap) {
-  return iec_client_names_of(client, domain, IEC_NAME_DATASET, buf, cap);
+  cli_lock((IecClient *)client);
+
+  { cli_unlock((IecClient *)client); return iec_client_names_of(client, domain, IEC_NAME_DATASET, buf, cap); }
 }
 
 /* 成功 AccessResult 必须是 MMS Data 标签。ENUMERATED 0x0A 也收下。 */
@@ -381,32 +383,34 @@ static int take_read_list(const uint8_t *p, size_t n, uint8_t *dst, size_t cap, 
    client 客户端句柄；domain MMS 域名；item MMS 对象名；dst 调用方缓冲；cap 缓冲容量；out_len 实际长度，可空。 */
 int iec_client_read_dataset(IecClient *client, const char *domain, const char *item, uint8_t *dst, size_t cap,
                             size_t *out_len) {
+  cli_lock((IecClient *)client);
+
   IecBuf req;
   uint8_t resp[IEC_MMS_RX_CAP];
   char dir[IEC_MMS_RX_CAP];
   size_t n = 0;
   int rc, nmem = 0, i;
-  if (!client || !client->open || !item) return IEC_ERR_ARG;
+  if (!client || !client->open || !item) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   rc = iec_client_dataset_dir(client, domain, item, dir, sizeof(dir));
-  if (rc != IEC_OK) return rc;
+  if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
   for (i = 0; dir[i]; i++)
     if (dir[i] == '\n') nmem++;
-  if (nmem < 1) return IEC_ERR_PARSE; /* 数据集至少要有一个成员 */
+  if (nmem < 1) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 数据集至少要有一个成员 */
   memset(&req, 0, sizeof(req));
-  if (!cli_obj_ok(domain, item)) return IEC_ERR_TYPE; /* 域名和对象名只能 ISO 646 可打印 */
+  if (!cli_obj_ok(domain, item)) { cli_unlock((IecClient *)client); return IEC_ERR_TYPE; } /* 域名和对象名只能 ISO 646 可打印 */
   iec_mms_dataset_read_request(&req, client->invoke++, domain, item);
   rc = roundtrip(client, req.data, req.len, resp, sizeof(resp), &n);
   iec_buf_free(&req);
-  if (rc != IEC_OK) return rc;
+  if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
   rc = mms_resp_err(resp, n);
-  if (rc != IEC_OK) return rc;
-  if (!ber_complete(resp, n)) return IEC_ERR_PARSE;
-  if (confirmed_has_svc(resp, n, IEC_MMS_READ) != 0) return IEC_ERR_PARSE;
-  if (read_svc_ok(resp, n) != 0) return IEC_ERR_PARSE; /* 读应答服务体只能带访问结果列表 */
+  if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
+  if (!ber_complete(resp, n)) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+  if (confirmed_has_svc(resp, n, IEC_MMS_READ) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+  if (read_svc_ok(resp, n) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 读应答服务体只能带访问结果列表 */
   rc = take_read_list_n(resp, n, dst, cap, out_len, nmem); /* 结果条数必须等于成员数 */
-  if (rc != IEC_OK) return rc;
-  if (out_len && *out_len > 0 && dst && dst[0] == 0x80) return IEC_ERR_NOT_FOUND;
-  return IEC_OK;
+  if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
+  if (out_len && *out_len > 0 && dst && dst[0] == 0x80) { cli_unlock((IecClient *)client); return IEC_ERR_NOT_FOUND; }
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* 在 GetNamedVariableListAttributes 应答服务 0xAC 顶层找 1 字节 mmsDeletable。
@@ -512,47 +516,49 @@ static int gvaa_mms_del(const uint8_t *p, size_t n) {
 /* GetDataSetDirectory。item 是 LN$数据集；buf 每行一个成员 MMS 名。
    client 客户端句柄；domain MMS 域名；item MMS 对象名；buf 多行名字缓冲；cap 缓冲容量。 */
 int iec_client_dataset_dir(IecClient *client, const char *domain, const char *item, char *buf, size_t cap) {
+  cli_lock((IecClient *)client);
+
   IecBuf req;
   uint8_t resp[IEC_MMS_RX_CAP];
   size_t n = 0;
   int rc;
   size_t used = 0;
   int idx = 0;
-  if (!client || !client->open || !item) return IEC_ERR_ARG;
+  if (!client || !client->open || !item) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   memset(&req, 0, sizeof(req));
-  if (!cli_obj_ok(domain, item)) return IEC_ERR_TYPE; /* 域名和对象名只能 ISO 646 可打印 */
+  if (!cli_obj_ok(domain, item)) { cli_unlock((IecClient *)client); return IEC_ERR_TYPE; } /* 域名和对象名只能 ISO 646 可打印 */
   iec_mms_list_attr_request(&req, client->invoke++, domain, item);
   rc = roundtrip(client, req.data, req.len, resp, sizeof(resp), &n);
   iec_buf_free(&req);
-  if (rc != IEC_OK) return rc;
+  if (rc != IEC_OK) { cli_unlock((IecClient *)client); return rc; }
   {
     int er = mms_resp_err(resp, n);
-    if (er != IEC_OK) return er;
+    if (er != IEC_OK) { cli_unlock((IecClient *)client); return er; }
   }
-  if (!ber_complete(resp, n)) return IEC_ERR_PARSE;
-  if (confirmed_has_svc(resp, n, IEC_MMS_GET_LIST_ATTR) != 0) return IEC_ERR_PARSE;
+  if (!ber_complete(resp, n)) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+  if (confirmed_has_svc(resp, n, IEC_MMS_GET_LIST_ATTR) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
   {
     const uint8_t *body = NULL;
     size_t body_n = 0;
     static const uint8_t ok[] = {0x80, 0xA1};
-    if (confirmed_svc_body(resp, n, IEC_MMS_GET_LIST_ATTR, &body, &body_n) != 0) return IEC_ERR_PARSE;
-    if (cli_tags_only(body, body_n, ok, 2) != 0) return IEC_ERR_PARSE; /* 数据集目录只能带 mmsDeletable 和成员表 */
-    if (cli_count_tag(body, body_n, 0x80) != 1) return IEC_ERR_PARSE; /* mmsDeletable 必须出现一次 */
-    if (dsdir_list_ok(body, body_n) != 0) return IEC_ERR_PARSE; /* 成员 SEQUENCE 必须带 ObjectName */
+    if (confirmed_svc_body(resp, n, IEC_MMS_GET_LIST_ATTR, &body, &body_n) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+    if (cli_tags_only(body, body_n, ok, 2) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 数据集目录只能带 mmsDeletable 和成员表 */
+    if (cli_count_tag(body, body_n, 0x80) != 1) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* mmsDeletable 必须出现一次 */
+    if (dsdir_list_ok(body, body_n) != 0) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 成员 SEQUENCE 必须带 ObjectName */
   }
   if (buf && cap) buf[0] = 0;
   {
     int wr = walk_vis(resp, n, buf, cap, &used, &idx, 1);
-    if (wr == -2) return IEC_ERR_PARSE;
-    if (wr != 0) return IEC_ERR_ARG;
+    if (wr == -2) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
+    if (wr != 0) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; }
   }
-  if (idx & 1) return IEC_ERR_PARSE; /* 数据集目录必须是域名、成员名成对 */
+  if (idx & 1) { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; } /* 数据集目录必须是域名、成员名成对 */
   {
     int saw_del = 0;
     if (dsdir_deletable(resp, n, &saw_del) != 0 || !saw_del)
-      return IEC_ERR_PARSE; /* GetNamedVariableListAttributes 必须带 1 字节 mmsDeletable */
+  { cli_unlock((IecClient *)client); return IEC_ERR_PARSE; }
   }
-  return IEC_OK;
+  { cli_unlock((IecClient *)client); return IEC_OK; }
 }
 
 /* 发出确认请求。成功必须是对应服务号的空响应。req 用完释放。
@@ -602,18 +608,20 @@ static int submit_confirmed_null(IecClient *client, IecBuf *req, uint32_t want_s
    client 客户端句柄；domain MMS 域名；item MMS 对象名；members 数据集成员名；nmem 成员个数。 */
 int iec_client_create_dataset(IecClient *client, const char *domain, const char *item, const char *const *members,
                               int nmem) {
+  cli_lock((IecClient *)client);
+
   IecBuf req;
   memset(&req, 0, sizeof(req));
-  if (!client || !item || nmem < 1 || !members) return IEC_ERR_ARG; /* CreateDataSet 至少要有一个成员 */
-  if (!cli_obj_ok(domain, item)) return IEC_ERR_TYPE; /* 域名和对象名只能 ISO 646 可打印 */
+  if (!client || !item || nmem < 1 || !members) { cli_unlock((IecClient *)client); return IEC_ERR_ARG; } /* CreateDataSet 至少要有一个成员 */
+  if (!cli_obj_ok(domain, item)) { cli_unlock((IecClient *)client); return IEC_ERR_TYPE; } /* 域名和对象名只能 ISO 646 可打印 */
   {
     int k;
     for (k = 0; k < nmem; k++)
       if (!members[k] || !members[k][0] ||
           !iec_vis_charset_ok((const uint8_t *)members[k], strlen(members[k])))
-        return IEC_ERR_TYPE; /* 成员名不能空，且只能 ISO 646 可打印 */
+  { cli_unlock((IecClient *)client); return IEC_ERR_TYPE; }
   }
   iec_mms_define_list_request(&req, client->invoke++, domain, item, members, nmem);
-  return submit_confirmed_null(client, &req, IEC_MMS_DEFINE_LIST); /* DefineNamedVariableList 成功是空响应 */
+  { cli_unlock((IecClient *)client); return submit_confirmed_null(client, &req, IEC_MMS_DEFINE_LIST); }
 }
 

@@ -598,10 +598,78 @@ void iec_mms_walk_vis(const uint8_t *p, size_t n, void (*fn)(uint8_t tag, const 
   /* 半截 TLV 由调用方 ber_complete 判定；这里只收集能完整读出的名字。 */
 }
 
-/* 计算 FileRead 下一块长度，并写出是否还有后续。 */
+/* 每模型可选 FileRead 块长。0 表示缺省 IEC_FILE_CHUNK。不改 IecModel 布局。 */
+static const IecModel *g_fchunk_m[16];
+static size_t g_fchunk_n[16];
+static void *g_fchunk_lock;
+
+/* 旁表跨模型共用，进出都要拿这把锁。 */
+static void fchunk_lock(void) { iec_lock_slot(&g_fchunk_lock); }
+
+static void fchunk_unlock(void) { iec_lock_leave(g_fchunk_lock); }
+
+/* 该模型当前 FileRead 块长。未设置时为 4096。 */
+size_t iec_file_chunk_of(const IecModel *model) {
+  int i;
+  size_t n = IEC_FILE_CHUNK;
+  if (!model) return IEC_FILE_CHUNK;
+  fchunk_lock();
+  for (i = 0; i < 16; i++)
+    if (g_fchunk_m[i] == model && g_fchunk_n[i]) {
+      n = g_fchunk_n[i];
+      break;
+    }
+  fchunk_unlock();
+  return n;
+}
+
+/* 记下模型的 FileRead 块长。n 为 0 恢复 4096。 */
+int iec_file_chunk_set(IecModel *model, size_t n) {
+  int i, free_i = -1, rc = IEC_OK;
+  if (!model) return IEC_ERR_ARG;
+  if (n == 0) n = IEC_FILE_CHUNK;
+  if (n > 65000) return IEC_ERR_ARG;
+  fchunk_lock();
+  for (i = 0; i < 16; i++) {
+    if (g_fchunk_m[i] == model) {
+      g_fchunk_n[i] = n;
+      fchunk_unlock();
+      return IEC_OK;
+    }
+    if (!g_fchunk_m[i] && free_i < 0) free_i = i;
+  }
+  if (free_i < 0) rc = IEC_ERR_NOMEM;
+  else {
+    g_fchunk_m[free_i] = model;
+    g_fchunk_n[free_i] = n;
+  }
+  fchunk_unlock();
+  return rc;
+}
+
+/* 模型销毁时丢掉块长旁表。 */
+void iec_file_chunk_drop(IecModel *model) {
+  int i;
+  if (!model) return;
+  fchunk_lock();
+  for (i = 0; i < 16; i++)
+    if (g_fchunk_m[i] == model) {
+      g_fchunk_m[i] = NULL;
+      g_fchunk_n[i] = 0;
+    }
+  fchunk_unlock();
+}
+
+/* 计算 FileRead 下一块长度，并写出是否还有后续。chunk 为 0 时用缺省 4096。 */
 size_t iec_file_next_chunk(size_t len, size_t off, int *more) {
+  return iec_file_next_chunk_n(len, off, IEC_FILE_CHUNK, more);
+}
+
+/* 按指定块长计算 FileRead 下一块。 */
+size_t iec_file_next_chunk_n(size_t len, size_t off, size_t chunk, int *more) {
   size_t take = len > off ? len - off : 0;
-  if (take > IEC_FILE_CHUNK) take = IEC_FILE_CHUNK;
+  if (!chunk) chunk = IEC_FILE_CHUNK;
+  if (take > chunk) take = chunk;
   if (more) *more = off + take < len;
   return take;
 }

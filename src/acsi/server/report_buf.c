@@ -171,7 +171,7 @@ static IecRptSlot *claim_slot(IecRcb *r) {
 /* 把一个成员的当前值记进这条报告。同一成员再次变化时原因按位或，值用最新的。
    s 可见字符串；node 数据节点；index 下标，从 0 起；reason 触发原因。 */
 static void fill_member(IecRptSlot *s, IecNode *node, int index, int reason, const char *fc) {
-  IecBuf enc;
+  static _Thread_local IecBuf enc; /* 本线程复用成员编码缓冲 */
   if (!s || !node || index < 0 || index >= s->nmem || !s->incl) return;
   /* 包含位按字节排：成员 i 在 incl[i/8] 的 bit i%8。同一成员再变，原因按位或。 */
   if (s->incl[index / 8] & (uint8_t)(1u << (index % 8))) s->reason[index] |= (uint8_t)reason;
@@ -186,27 +186,30 @@ static void fill_member(IecRptSlot *s, IecNode *node, int index, int reason, con
     s->has_float[index] = 1;
     s->fval[index] = node->f;
   }
-  memset(&enc, 0, sizeof(enc));
+  enc.len = 0;
+  enc.err = 0;
   if (iec_encode_data(&enc, node, fc && fc[0] ? fc : (node->fc[0] ? node->fc : "ST"),
                       node->kind == IEC_KIND_STRUCT || !node->fc[0]) != IEC_OK ||
       !enc.data || !enc.len) {
-    iec_buf_free(&enc);
+    enc.len = 0;
+    enc.err = 0;
     s->incl[index / 8] &= (uint8_t)~(1u << (index % 8));
     return;
   }
   {
-    uint8_t *copy = (uint8_t *)malloc(enc.len);
+    uint8_t *copy = (uint8_t *)realloc(s->data[index], enc.len);
     if (!copy) {
-      iec_buf_free(&enc);
+      enc.len = 0;
+      enc.err = 0;
       s->incl[index / 8] &= (uint8_t)~(1u << (index % 8));
       return;
     }
     memcpy(copy, enc.data, enc.len);
-    free(s->data[index]);
     s->data[index] = copy;
     s->data_len[index] = enc.len;
   }
-  iec_buf_free(&enc);
+  enc.len = 0;
+  enc.err = 0;
 }
 
 /* 缓冲里最新的一条。没有则返回 NULL。
